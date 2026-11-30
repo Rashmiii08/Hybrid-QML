@@ -124,11 +124,28 @@ def test_end_to_end(dataset, tmp_path, monkeypatch, app_path):
     app.sidebar.radio[0].set_value("PCOS Prediction").run()
     app.button[0].click().run()
     assert app.error
-    app.selectbox[0].set_value(next(r for r in report["results"] if r["model"] == "QSVC")["artifact"]).run()
+    qsvc = next(row for row in report["results"] if row["model"] == "QSVC")
+    app.selectbox[0].set_value(qsvc["artifact"]).run()
+    assert {metric.label: metric.value for metric in app.metric} == {
+        "Accuracy": f"{qsvc['metrics']['accuracy']:.1%}",
+        "Sensitivity": f"{qsvc['metrics']['sensitivity']:.1%}",
+        "Specificity": f"{qsvc['metrics']['specificity']:.1%}",
+        "F1 score": f"{qsvc['metrics']['f1']:.3f}",
+        "Training records": "16",
+        "Test records": "8",
+    }
+    assert any(title.value == "Model Performance" for title in app.subheader)
     app.number_input[0].set_value(28).run()
     app.button[0].click().run()
     assert not app.exception
     assert app.success
+    app.sidebar.radio[0].set_value("Model Comparison").run()
+    next(radio for radio in app.radio if radio.label == "Evaluation cohort").set_value("matched").run()
+    assert not app.exception
+    assert any(title.value == "Classical RBF SVM vs. Quantum QSVC" for title in app.subheader)
+    assert set(app.dataframe[0].value["Train records"]) == {16}
+    assert set(app.dataframe[0].value["Test records"]) == {8}
+    assert set(app.dataframe[1].value["Model"]) == {"Matched RBF SVM", "QSVC"}
 
 
 def test_app_missing_artifacts(monkeypatch, tmp_path, app_path):

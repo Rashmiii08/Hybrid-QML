@@ -12,7 +12,12 @@ from pcos.predict import load_model, load_report, predict
 TITLE = "Hybrid Quantum Machine Learning Platform for Early Disease Detection"
 PAGES = ("Overview", "Dataset Explorer", "PCOS Prediction", "Model Comparison",
          "Explainable AI", "Research Insights")
-COLORS = ["#087F78", "#6452B5", "#376798", "#B15F80", "#7A5616"]
+COLORS = ["#087F78", "#183552", "#426C91", "#7E5495", "#8A6227"]
+MODEL_COLORS = dict(zip(
+    ("QSVC", "Matched RBF SVM", "SVM", "Logistic Regression", "Random Forest"), COLORS,
+))
+PERFORMANCE_METRICS = ("accuracy", "sensitivity", "specificity", "f1")
+COHORTS = {"classical": "Full holdout", "matched": "Matched quantum subset"}
 METRICS = {
     "accuracy": "Accuracy", "sensitivity": "Sensitivity", "specificity": "Specificity",
     "precision": "Precision", "f1": "F1 score", "roc_auc": "ROC AUC",
@@ -26,10 +31,15 @@ RUN = Path(os.environ.get("PCOS_RUN_DIR", "runs/pcos"))
 st.set_page_config(page_title="PCOS Research Lab", layout="wide")
 st.markdown("""
 <style>
-.block-container {max-width: 1240px; padding-top: 2.8rem;}
-[data-testid="stSidebar"] {background:#edf0fa;}
-[data-testid="stMetric"] {background:#fff; border:1px solid #dce4ef;
-  border-radius:14px; padding:.85rem 1rem; box-shadow:0 3px 10px #14243e09;}
+.block-container {max-width: 1216px; padding-top: 3rem; padding-bottom: 3rem;}
+[data-testid="stSidebar"] {background:#e9f2f4; border-right:1px solid #d7e5eb;}
+[data-testid="stMetric"] {background:#fff; border:1px solid #d7e5eb;
+  border-top:3px solid #087f78; border-radius:12px; padding:.75rem 1rem;
+  box-shadow:0 3px 10px #14243e08;}
+[data-testid="stMetricValue"] {font-variant-numeric:tabular-nums;}
+[data-testid="stVerticalBlockBorderWrapper"] {border-radius:14px;}
+[data-testid="stPlotlyChart"] {background:#fff; border:1px solid #d7e5eb;
+  border-radius:14px; overflow:hidden;}
 .hero {background:#14243e; color:#f8faff; border-radius:20px; padding:2rem 2.3rem;
   margin-bottom:1.4rem;}
 .hero h1 {font-size:clamp(1.7rem,4vw,3rem); color:#fff; line-height:1.13; margin:0;}
@@ -53,13 +63,17 @@ def cached_model(run, artifact, modified):
 def chart(figure):
     figure.update_layout(
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        font_color="#14243E", margin=dict(l=10, r=10, t=28, b=10),
+        font_color="#14243E", margin=dict(l=20, r=20, t=32, b=20),
+        legend=dict(orientation="h", title_text="", y=1.04, yanchor="bottom"),
+        separators=".,",
     )
-    st.plotly_chart(figure, use_container_width=True)
+    figure.update_xaxes(gridcolor="#e5eef2", automargin=True)
+    figure.update_yaxes(gridcolor="#e5eef2", zerolinecolor="#c8dbe4", automargin=True)
+    st.plotly_chart(figure, width="stretch", config={"displaylogo": False})
 
 
 def run_label(row):
-    return f"{row['model']} · {SCENARIOS[row['scenario']]} · {len(row['features'])} inputs · {row['cohort']}"
+    return f"{row['model']} · {SCENARIOS[row['scenario']]} · {len(row['features'])} inputs · {COHORTS.get(row['cohort'], row['cohort'])}"
 
 
 def overview(report):
@@ -130,8 +144,60 @@ def explore(report):
         {"Input": name, "Interpretation": "Coded category" if name in CATEGORY_VALUES else "Numeric measurement in source units",
          "Missing": missing_count, "IQR flags": data["outliers"].get(name)}
         for name, missing_count in data["missing"].items()
-    ]), hide_index=True, use_container_width=True)
+    ]), hide_index=True, width="stretch")
     st.caption("IQR flags are descriptive. Measurements were retained for model fitting.")
+
+
+def model_performance(row, results):
+    with st.container(border=True):
+        st.subheader("Model Performance")
+        st.caption(run_label(row))
+        for column, metric in zip(st.columns(4), PERFORMANCE_METRICS):
+            value = row["metrics"][metric]
+            column.metric(METRICS[metric], f"{value:.3f}" if metric == "f1" else f"{value:.1%}")
+        train, test = st.columns(2)
+        train.metric("Training records", f"{row['train_count']:,}")
+        test.metric("Test records", f"{row['test_count']:,}")
+        st.caption("Scores measure performance on held-out records from the saved experiment.")
+        if row["cohort"] == "matched":
+            st.info("Matched subset experiment. See Model Comparison → Matched quantum subset for the SVM and QSVC results on shared samples and inputs.")
+        elif row["scenario"] == "diagnostic_assisted":
+            st.info("Full holdout with diagnostic inputs. AMH and ultrasound measurements are eligible features in this experiment.")
+
+        benchmarks = [
+            result for result in results
+            if result["scenario"] == "diagnostic_assisted" and result["cohort"] == "classical"
+        ]
+        if benchmarks:
+            best_accuracy = max(result["metrics"]["accuracy"] for result in benchmarks)
+            leaders = [
+                f"{result['model']} ({len(result['features'])} inputs)"
+                for result in benchmarks if result["metrics"]["accuracy"] == best_accuracy
+            ]
+            st.caption(
+                f"Diagnostic-assisted classical benchmark · {best_accuracy:.1%} accuracy "
+                f"on the full holdout · {', '.join(leaders)}. "
+                "The matched SVM and QSVC runs use a smaller cohort."
+            )
+
+
+def matched_pairs(rows):
+    pairs = []
+    for svm in rows:
+        if svm["model"] != "Matched RBF SVM":
+            continue
+        for qsvc in rows:
+            if (
+                qsvc["model"] == "QSVC"
+                and qsvc["budget"] == svm["budget"]
+                and qsvc["features"] == svm["features"]
+                and qsvc["train_count"] == svm["train_count"]
+                and qsvc["test_count"] == svm["test_count"]
+                and qsvc["predictions"]["actual"] == svm["predictions"]["actual"]
+            ):
+                pairs.append((svm, qsvc))
+                break
+    return pairs
 
 
 def prediction(report):
@@ -142,6 +208,7 @@ def prediction(report):
         st.info("Train a model to explore experimental predictions.")
         return
     chosen = st.selectbox("Trained experiment", list(rows), format_func=lambda value: run_label(rows[value]))
+    model_performance(rows[chosen], rows.values())
     try:
         bundle = cached_model(str(RUN.resolve()), chosen, (RUN / chosen).stat().st_mtime_ns)
     except Exception as exc:
@@ -191,12 +258,27 @@ def comparison(report, matched_only=False):
     scenario = st.radio("Feature availability", scenarios, format_func=SCENARIOS.get)
     cohort = "matched" if matched_only else st.radio(
         "Evaluation cohort", ["classical", "matched"], horizontal=True,
-        format_func={"classical": "Full holdout", "matched": "Matched quantum subset"}.get,
+        format_func=COHORTS.get,
     )
     rows = [r for r in report["results"] if r["scenario"] == scenario and r["cohort"] == cohort]
     if not rows:
         st.info("This evaluation group has no completed runs.")
         return
+    pairs = []
+    if cohort == "matched":
+        st.subheader("Classical RBF SVM vs. Quantum QSVC")
+        pairs = matched_pairs(rows)
+        if not pairs:
+            st.info("No complete SVM–QSVC pairs are available for this scenario.")
+        else:
+            st.caption("Within each feature budget, the paired models use the same training and test records, features, and preprocessing.")
+            st.dataframe(pd.DataFrame([
+                {"Inputs": len(svm["features"]), "Shared features": ", ".join(svm["features"]),
+                 "Train records": svm["train_count"], "Test records": svm["test_count"]}
+                for svm, _ in pairs
+            ]), hide_index=True, width="stretch")
+    elif scenario == "diagnostic_assisted":
+        st.caption("Full-holdout classical benchmarks with AMH and ultrasound eligible as inputs. Use the matched quantum subset for a direct SVM–QSVC comparison.")
     frame = pd.DataFrame([
         {"Model": r["model"], "Inputs": len(r["features"]), **{v: r["metrics"][k] for k, v in METRICS.items()},
          "Train rows": r["train_count"], "Test rows": r["test_count"],
@@ -207,9 +289,20 @@ def comparison(report, matched_only=False):
     ])
     metric = st.selectbox("Chart metric", list(METRICS.values()) + ["Fit (s)", "Predict (s)", "Search (s)"])
     frame["Feature budget"] = frame["Inputs"].astype(str)
-    chart(px.bar(frame, x="Feature budget", y=metric, color="Model", barmode="group",
-                 color_discrete_sequence=COLORS, hover_data=["Train rows", "Test rows"]))
-    st.dataframe(frame.drop(columns="Feature budget"), hide_index=True, use_container_width=True)
+    if cohort == "classical" or pairs:
+        paired_artifacts = {row["artifact"] for pair in pairs for row in pair}
+        chart_frame = frame if cohort == "classical" else frame.loc[
+            [row["artifact"] in paired_artifacts for row in rows]
+        ]
+        figure = px.bar(
+            chart_frame, x="Feature budget", y=metric, color="Model", barmode="group",
+            color_discrete_map=MODEL_COLORS, hover_data=["Train rows", "Test rows"],
+            category_orders={"Feature budget": sorted(chart_frame["Feature budget"].unique(), key=int)},
+        )
+        if metric in METRICS.values():
+            figure.update_yaxes(range=[0, 1], tickformat=".2f" if metric == "F1 score" else ".0%")
+        chart(figure)
+    st.dataframe(frame.drop(columns="Feature budget"), hide_index=True, width="stretch")
     st.caption("Sensitivity measures correctly classified positives. Specificity measures correctly classified negatives. Fit time measures the final refit, prediction time covers one test batch, and search time includes cross-validation and refit.")
     if not matched_only:
         row = st.selectbox("Confusion matrix experiment", rows, format_func=run_label)
