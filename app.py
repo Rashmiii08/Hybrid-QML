@@ -1,0 +1,269 @@
+"""Streamlit research dashboard for locally generated PCOS experiments."""
+import os
+from pathlib import Path
+
+import pandas as pd
+import plotly.express as px
+import streamlit as st
+
+from pcos.data import CATEGORY_VALUES
+from pcos.predict import load_model, load_report, predict
+
+TITLE = "Hybrid Quantum Machine Learning Platform for Early Disease Detection"
+PAGES = ("Overview", "Dataset Explorer", "PCOS Prediction", "Model Comparison",
+         "Explainable AI", "Research Insights")
+COLORS = ["#087F78", "#6452B5", "#376798", "#B15F80", "#7A5616"]
+METRICS = {
+    "accuracy": "Accuracy", "sensitivity": "Sensitivity", "specificity": "Specificity",
+    "precision": "Precision", "f1": "F1 score", "roc_auc": "ROC AUC",
+}
+SCENARIOS = {"symptoms": "Symptom and demographic", "clinical": "Clinical and laboratory"}
+RUN = Path(os.environ.get("PCOS_RUN_DIR", "runs/pcos"))
+st.set_page_config(page_title="PCOS Research Lab", layout="wide")
+st.markdown("""
+<style>
+.block-container {max-width: 1240px; padding-top: 2.8rem;}
+[data-testid="stSidebar"] {background:#edf0fa;}
+[data-testid="stMetric"] {background:#fff; border:1px solid #dce4ef;
+  border-radius:14px; padding:.85rem 1rem; box-shadow:0 3px 10px #14243e09;}
+.hero {background:#14243e; color:#f8faff; border-radius:20px; padding:2rem 2.3rem;
+  margin-bottom:1.4rem;}
+.hero h1 {font-size:clamp(1.7rem,4vw,3rem); color:#fff; line-height:1.13; margin:0;}
+.hero p {color:#bde8e4; margin:1rem 0 0;}
+.hero .eyebrow {color:#9be1da; font-weight:700; letter-spacing:.09em;
+  text-transform:uppercase; font-size:.8rem; margin:0 0 .65rem;}
+</style>
+""", unsafe_allow_html=True)
+
+
+@st.cache_data
+def cached_report(run, modified):
+    return load_report(run)
+
+
+@st.cache_resource
+def cached_model(run, artifact, modified):
+    return load_model(run, artifact)
+
+
+def chart(figure):
+    figure.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        font_color="#14243E", margin=dict(l=10, r=10, t=28, b=10),
+    )
+    st.plotly_chart(figure, use_container_width=True)
+
+
+def run_label(row):
+    return f"{row['model']} · {SCENARIOS[row['scenario']]} · {len(row['features'])} inputs · {row['cohort']}"
+
+
+def overview(report):
+    st.markdown(f"""
+    <div class="hero"><p class="eyebrow">SIH26139 · PCOS Research Lab</p>
+    <h1>{TITLE}</h1>
+    <p>A feature-efficiency study for PCOS classification.</p></div>
+    """, unsafe_allow_html=True)
+    st.write("Compare classical classifiers and Qiskit quantum simulation across symptom and clinical feature sets.")
+    st.caption("Educational research prototype. The study classifies recorded PCOS labels. Clinical use and prospective early detection require separate validation.")
+    if report:
+        data, results = report["data"], report["results"]
+        tiles = st.columns(4)
+        tiles[0].metric("Dataset records", data["records"])
+        tiles[1].metric("Candidate inputs", len(data["missing"]))
+        tiles[2].metric("Model families", len({r["model"] for r in results}))
+        tiles[3].metric("Completed comparisons", len(results))
+    with st.container(border=True):
+        st.subheader("Research workflow")
+        st.graphviz_chart("""
+        digraph {
+          graph [rankdir=LR, bgcolor="transparent"];
+          node [shape=box, style="rounded,filled", color="#b4c5da", fillcolor="#edf0fa"];
+          "PCOS data" -> "Stratified split" -> "Fold-fitted preprocessing";
+          "Fold-fitted preprocessing" -> "Classical models" -> "Held-out evaluation";
+          "Fold-fitted preprocessing" -> "Quantum circuit and QSVC" -> "Held-out evaluation";
+        }
+        """)
+        st.caption("Data source: Kottarathil PCOS dataset on Kaggle.")
+    if report:
+        st.subheader("Matched experiment results")
+        comparison(report, matched_only=True)
+
+
+def explore(report):
+    data = report["data"]
+    st.title("Dataset Explorer")
+    st.caption(f"{data['source']} · {data['sheet'] or 'CSV'} · {data['records']} retained records")
+    a, b, c = st.columns(3)
+    a.metric("Raw records", data["raw_records"])
+    b.metric("Retained inputs", len(data["missing"]))
+    c.metric("Duplicate rows removed", data["duplicate_records"])
+    left, right = st.columns(2)
+    with left:
+        st.subheader("PCOS labels")
+        counts = pd.Series(data["classes"]).rename(index={"0": "Negative", "1": "Positive"})
+        chart(px.bar(counts.rename_axis("Label").reset_index(name="Records"), x="Label", y="Records", color_discrete_sequence=COLORS))
+    with right:
+        st.subheader("Missing values")
+        missing = pd.Series(data["missing"]).sort_values(ascending=False)
+        if missing.any():
+            chart(px.bar(missing[missing > 0].head(15).sort_values().rename_axis("Input").reset_index(name="Missing cells"), x="Missing cells", y="Input", orientation="h", color_discrete_sequence=COLORS))
+        else:
+            st.write("All retained features have complete values.")
+    st.subheader("Numeric feature correlations")
+    correlations = pd.DataFrame(data["correlation"], dtype=float)
+    if correlations.empty:
+        st.info("The retained inputs are coded categories.")
+    else:
+        features = st.multiselect("Features to visualize", correlations.columns.tolist(), default=correlations.columns[:8].tolist())
+        if features:
+            chart(px.imshow(correlations.loc[features, features], zmin=-1, zmax=1, color_continuous_scale="RdBu_r"))
+    result = st.selectbox("Show inputs selected for", report["results"], format_func=run_label) if report["results"] else None
+    if result:
+        st.write(", ".join(result["features"]))
+    st.subheader("Input guide and quality flags")
+    st.dataframe(pd.DataFrame([
+        {"Input": name, "Interpretation": "Coded category" if name in CATEGORY_VALUES else "Numeric measurement in source units",
+         "Missing": missing_count, "IQR flags": data["outliers"].get(name)}
+        for name, missing_count in data["missing"].items()
+    ]), hide_index=True, use_container_width=True)
+    st.caption("IQR flags are descriptive. Measurements were retained for model fitting.")
+
+
+def prediction(report):
+    st.title("PCOS Prediction")
+    st.caption("Educational research prototype. Use example values to explore how an experimental classifier responds.")
+    rows = {r["artifact"]: r for r in report["results"]}
+    if not rows:
+        st.info("Train a model to explore experimental predictions.")
+        return
+    chosen = st.selectbox("Trained experiment", list(rows), format_func=lambda value: run_label(rows[value]))
+    try:
+        bundle = cached_model(str(RUN.resolve()), chosen, (RUN / chosen).stat().st_mtime_ns)
+    except Exception as exc:
+        st.error(f"Could not load the trained model. {exc}")
+        return
+    inputs = {}
+    with st.form(f"prediction-{chosen}"):
+        columns = st.columns(2)
+        for i, feature in enumerate(bundle["features"]):
+            with columns[i % 2]:
+                if feature in CATEGORY_VALUES:
+                    names = {0: "No", 1: "Yes"} if "(Y/N)" in feature else {}
+                    if feature == "Cycle(R/I)":
+                        names = {2: "Regular (2)", 4: "Irregular (4)"}
+                    inputs[feature] = st.selectbox(
+                        feature, [None, *CATEGORY_VALUES[feature]],
+                        format_func=lambda value, names=names: "Unknown" if value is None else names.get(value, str(value)),
+                    )
+                else:
+                    bounds = bundle["observed_range"][feature]
+                    help_text = f"Training data range {bounds[0]:.3g}–{bounds[1]:.3g}." if bounds else None
+                    inputs[feature] = st.number_input(feature, value=None, help=help_text)
+        submitted = st.form_submit_button("Run experimental prediction", type="primary")
+    if submitted:
+        try:
+            with st.spinner("Evaluating the saved model…"):
+                label = predict(bundle, inputs)
+        except Exception as exc:
+            st.error(str(exc))
+        else:
+            st.success(f"Experimental class: {'PCOS-positive' if label else 'PCOS-negative'}")
+            st.caption("The class reflects patterns learned from historical records. Unknown values use the imputation fitted during training.")
+            outside = [
+                name for name, value in inputs.items()
+                if value is not None and (bounds := bundle["observed_range"][name])
+                and not bounds[0] <= value <= bounds[1]
+            ]
+            if outside:
+                st.warning("Outside the observed training range: " + ", ".join(outside))
+
+
+def comparison(report, matched_only=False):
+    scenario = st.radio("Feature availability", list(SCENARIOS), format_func=SCENARIOS.get, horizontal=True)
+    cohort = "matched" if matched_only else st.radio(
+        "Evaluation cohort", ["classical", "matched"], horizontal=True,
+        format_func={"classical": "Full holdout", "matched": "Matched quantum subset"}.get,
+    )
+    rows = [r for r in report["results"] if r["scenario"] == scenario and r["cohort"] == cohort]
+    if not rows:
+        st.info("This evaluation group has no completed runs.")
+        return
+    frame = pd.DataFrame([
+        {"Model": r["model"], "Inputs": len(r["features"]), **{v: r["metrics"][k] for k, v in METRICS.items()},
+         "Train rows": r["train_count"], "Test rows": r["test_count"],
+         "Fit (s)": r["train_seconds"], "Predict (s)": r["inference_seconds"],
+         "CV mean": r["cv_mean"], "CV SD": r["cv_std"]}
+        for r in rows
+    ])
+    metric = st.selectbox("Chart metric", list(METRICS.values()) + ["Fit (s)", "Predict (s)"])
+    frame["Feature budget"] = frame["Inputs"].astype(str)
+    chart(px.bar(frame, x="Feature budget", y=metric, color="Model", barmode="group",
+                 color_discrete_sequence=COLORS, hover_data=["Train rows", "Test rows"]))
+    st.dataframe(frame.drop(columns="Feature budget"), hide_index=True, use_container_width=True)
+    st.caption("Sensitivity measures correctly classified positives. Specificity measures correctly classified negatives. Fit time measures the final refit, and prediction time covers one test batch.")
+    if not matched_only:
+        row = st.selectbox("Confusion matrix experiment", rows, format_func=run_label)
+        chart(px.imshow(row["metrics"]["confusion_matrix"], x=["Negative", "Positive"], y=["Negative", "Positive"],
+                        text_auto=True, labels={"x": "Predicted", "y": "Observed"}, color_continuous_scale="Teal"))
+
+
+def explain(report):
+    st.title("Explainable AI")
+    if not report["results"]:
+        st.info("Run model training to generate feature importance.")
+        return
+    row = st.selectbox("Experiment", report["results"], format_func=run_label)
+    frame = pd.DataFrame(row["importance"]).sort_values("mean")
+    chart(px.bar(frame, x="mean", y="feature", error_x="std", orientation="h",
+                 labels={"mean": "Balanced accuracy decrease", "feature": "Input"},
+                 color_discrete_sequence=COLORS))
+    st.write("Permutation importance shuffles one input at a time within the held-out cohort and measures the change in balanced accuracy. Error bars show variation across three shuffles.")
+    st.caption("Correlated inputs can split importance. Negative values can occur by chance. This is a global model explanation. Causal conclusions require a different study design.")
+
+
+def research(report):
+    st.title("Research Insights")
+    st.write("How much classification performance can a small clinical feature budget retain, and how does the fidelity kernel compare with an RBF kernel on identical examples?")
+    st.subheader("Experimental design")
+    st.write("A stratified 75/25 split reserves the final test records. Cross-validation on training records selects inputs and tunes balanced accuracy. The matched experiment shares rows, inputs and angle preprocessing across both kernels.")
+    st.write("The symptom scenario uses demographic and symptom fields. The clinical scenario adds tests and ultrasound measurements. Follicle counts overlap with diagnostic criteria and may increase retrospective classification performance.")
+    st.subheader("Quantum configuration")
+    st.write("A one-repetition, linearly entangled ZZ circuit maps each reduced feature vector to a state. Squared overlaps between exact statevectors form the QSVC kernel.")
+    if report:
+        quantum = [
+            {"Scenario": SCENARIOS[r["scenario"]], **r["quantum"]}
+            for r in report["results"] if r["quantum"]
+        ]
+        if quantum:
+            st.dataframe(quantum, hide_index=True)
+        for item in report["failures"]:
+            st.warning(f"{item['scenario']}: {item['error']}")
+        comparison(report, matched_only=True)
+    st.subheader("Limitations and future work")
+    st.write("The cohort is retrospective. External validation, prospective outcomes, model calibration, and hardware-noise experiments are future work. Exact statevector timings describe this simulator and machine.")
+
+
+st.sidebar.title("PCOS Research Lab")
+st.sidebar.caption("SIH26139 · Research prototype")
+page = st.sidebar.radio("Navigation", PAGES, label_visibility="collapsed")
+try:
+    report = cached_report(str(RUN.resolve()), (RUN / "report.json").stat().st_mtime_ns)
+except (OSError, ValueError) as exc:
+    report = None
+    if not isinstance(exc, FileNotFoundError):
+        st.error(f"Could not read the experiment report. {exc}")
+if page == "Overview":
+    overview(report)
+elif page == "Research Insights":
+    research(report)
+elif report:
+    if page == "Model Comparison":
+        st.title(page)
+        comparison(report)
+    else:
+        {"Dataset Explorer": explore, "PCOS Prediction": prediction, "Explainable AI": explain}[page](report)
+else:
+    st.title(page)
+if not report:
+    st.info("Train an experiment with the authorized PCOS dataset to populate this dashboard. See the README for the training command.")
