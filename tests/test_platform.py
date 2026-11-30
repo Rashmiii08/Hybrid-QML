@@ -110,7 +110,9 @@ def test_end_to_end(dataset, tmp_path, monkeypatch, app_path):
     for row in report["results"]:
         if row["cohort"] == "matched":
             pairs.setdefault((row["scenario"], row["budget"]), []).append(row)
-    assert len(pairs) == 4
+    assert len(pairs) == 6
+    assert all("Follicle No. (L)" not in r["features"]
+               for r in report["results"] if r["scenario"] != "diagnostic_assisted")
     for first, second in pairs.values():
         assert first["features"] == second["features"]
         assert first["predictions"]["actual"] == second["predictions"]["actual"]

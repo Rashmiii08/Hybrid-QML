@@ -17,7 +17,11 @@ METRICS = {
     "accuracy": "Accuracy", "sensitivity": "Sensitivity", "specificity": "Specificity",
     "precision": "Precision", "f1": "F1 score", "roc_auc": "ROC AUC",
 }
-SCENARIOS = {"symptoms": "Symptom and demographic", "clinical": "Clinical and laboratory"}
+SCENARIOS = {
+    "symptoms": "Symptom and demographic",
+    "clinical": "Clinical and laboratory (excluding AMH and ultrasound)",
+    "diagnostic_assisted": "Diagnostic-assisted (including AMH and ultrasound)",
+}
 RUN = Path(os.environ.get("PCOS_RUN_DIR", "runs/pcos"))
 st.set_page_config(page_title="PCOS Research Lab", layout="wide")
 st.markdown("""
@@ -180,7 +184,11 @@ def prediction(report):
 
 
 def comparison(report, matched_only=False):
-    scenario = st.radio("Feature availability", list(SCENARIOS), format_func=SCENARIOS.get, horizontal=True)
+    scenarios = [name for name in SCENARIOS if any(r["scenario"] == name for r in report["results"])]
+    if not scenarios:
+        st.info("No experiments completed.")
+        return
+    scenario = st.radio("Feature availability", scenarios, format_func=SCENARIOS.get)
     cohort = "matched" if matched_only else st.radio(
         "Evaluation cohort", ["classical", "matched"], horizontal=True,
         format_func={"classical": "Full holdout", "matched": "Matched quantum subset"}.get,
@@ -193,15 +201,16 @@ def comparison(report, matched_only=False):
         {"Model": r["model"], "Inputs": len(r["features"]), **{v: r["metrics"][k] for k, v in METRICS.items()},
          "Train rows": r["train_count"], "Test rows": r["test_count"],
          "Fit (s)": r["train_seconds"], "Predict (s)": r["inference_seconds"],
+         "Search (s)": r["search_seconds"],
          "CV mean": r["cv_mean"], "CV SD": r["cv_std"]}
         for r in rows
     ])
-    metric = st.selectbox("Chart metric", list(METRICS.values()) + ["Fit (s)", "Predict (s)"])
+    metric = st.selectbox("Chart metric", list(METRICS.values()) + ["Fit (s)", "Predict (s)", "Search (s)"])
     frame["Feature budget"] = frame["Inputs"].astype(str)
     chart(px.bar(frame, x="Feature budget", y=metric, color="Model", barmode="group",
                  color_discrete_sequence=COLORS, hover_data=["Train rows", "Test rows"]))
     st.dataframe(frame.drop(columns="Feature budget"), hide_index=True, use_container_width=True)
-    st.caption("Sensitivity measures correctly classified positives. Specificity measures correctly classified negatives. Fit time measures the final refit, and prediction time covers one test batch.")
+    st.caption("Sensitivity measures correctly classified positives. Specificity measures correctly classified negatives. Fit time measures the final refit, prediction time covers one test batch, and search time includes cross-validation and refit.")
     if not matched_only:
         row = st.selectbox("Confusion matrix experiment", rows, format_func=run_label)
         chart(px.imshow(row["metrics"]["confusion_matrix"], x=["Negative", "Positive"], y=["Negative", "Positive"],
@@ -227,7 +236,7 @@ def research(report):
     st.write("How much classification performance can a small clinical feature budget retain, and how does the fidelity kernel compare with an RBF kernel on identical examples?")
     st.subheader("Experimental design")
     st.write("A stratified 75/25 split reserves the final test records. Cross-validation on training records selects inputs and tunes balanced accuracy. The matched experiment shares rows, inputs and angle preprocessing across both kernels.")
-    st.write("The symptom scenario uses demographic and symptom fields. The clinical scenario adds tests and ultrasound measurements. Follicle counts overlap with diagnostic criteria and may increase retrospective classification performance.")
+    st.write("The symptom scenario uses demographic and symptom fields. The clinical scenario adds laboratory tests and vital signs. AMH and ultrasound measurements appear in the separate diagnostic-assisted scenario because they can overlap with diagnostic criteria.")
     st.subheader("Quantum configuration")
     st.write("A one-repetition, linearly entangled ZZ circuit maps each reduced feature vector to a state. Squared overlaps between exact statevectors form the QSVC kernel.")
     if report:

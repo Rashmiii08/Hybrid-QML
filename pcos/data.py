@@ -20,6 +20,11 @@ CLINICAL = SYMPTOMS + (
     "BP _Diastolic (mmHg)", "Follicle No. (L)", "Follicle No. (R)",
     "Avg. F size (L) (mm)", "Avg. F size (R) (mm)", "Endometrium (mm)",
 )
+# Keep measurements that overlap with diagnostic criteria in a separate cohort.
+DIAGNOSTIC_FEATURES = frozenset({
+    "AMH(ng/mL)", "Follicle No. (L)", "Follicle No. (R)",
+    "Avg. F size (L) (mm)", "Avg. F size (R) (mm)", "Endometrium (mm)",
+})
 CATEGORY_VALUES = {
     "Cycle(R/I)": (2, 4),
     "Blood Group": tuple(range(11, 19)),

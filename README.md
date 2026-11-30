@@ -26,7 +26,7 @@ On macOS or Linux, use `python3.12 -m venv .venv` and substitute `.venv/bin/pyth
 
 ### Acquire the dataset
 
-Sign in to [Kaggle's Kottarathil PCOS dataset page](https://www.kaggle.com/datasets/prasoonkottarathil/polycystic-ovary-syndrome-pcos), review its current license and usage terms, and download through Kaggle's download flow if those terms allow your use. The current cloud proxy rejected the Kaggle download before the dataset and its terms could be verified. The original data is kept local and excluded from Git.
+Sign in to [Kaggle's Kottarathil PCOS dataset page](https://www.kaggle.com/datasets/prasoonkottarathil/polycystic-ovary-syndrome-pcos), review its current license and usage terms, and download through Kaggle's download flow if those terms allow your use. The workbook used for the recorded experiment was supplied by the project owner. Its contents were inspected locally. Confirm the dataset's current usage terms before redistributing it. The original data is kept local and excluded from Git.
 
 Place the patient-level clinical workbook (commonly named `PCOS_data_without_infertility.xlsx`) under `data/`. A CSV export of the same worksheet is also accepted. For Excel, the loader scans sheet headers for the target `PCOS (Y/N)`. Pass `--sheet "sheet name"` if several sheets match. The training pipeline uses one worksheet and does not join secondary files. The loader validates labels and records observed counts, columns, types, missing cells, exclusions, duplicates, IQR outlier flags, and correlations. The cited reference counts of 541 records, 177 positives, and 364 negatives are expectations to check against the actual file.
 
@@ -42,4 +42,4 @@ The output directory must be new. Use a separate run directory for every rerun. 
 
 Each run writes `report.json` and fitted Joblib bundles. Keep the run directory private because it contains held-out labels and fitted artifacts. Load only artifacts created locally by this project. Joblib can execute code while loading. Streamlit reads saved results and performs inference on demand. It can start before training and shows a setup message while artifacts are missing.
 
-See [research methodology and viva](docs/research.md) for the design, metrics, architecture, and reproduction details. Automated tests use generated fixtures solely to verify software. The real-data run and its scientific conclusions are pending authorized Kaggle access.
+See [research methodology and viva](docs/research.md) for the design, metrics, architecture, and reproduction details. Automated tests use generated fixtures solely to verify software. See [real-data results](docs/results.md) for held-out scores from the supplied workbook.

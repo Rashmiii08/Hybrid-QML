@@ -16,7 +16,7 @@ from sklearn.metrics import (
 )
 from sklearn.model_selection import GridSearchCV, StratifiedKFold, train_test_split
 
-from pcos.data import SYMPTOMS, load_data
+from pcos.data import DIAGNOSTIC_FEATURES, SYMPTOMS, load_data
 from pcos.models import pipeline
 
 SEED = 42
@@ -135,7 +135,8 @@ def run(path, output, sheet=None, quantum_train=96, quantum_test=36, qubits=(2, 
     matched_test = subset(test_ids, y, quantum_test)
     scenarios = {
         "symptoms": [name for name in X if name in SYMPTOMS],
-        "clinical": list(X),
+        "clinical": [name for name in X if name not in DIAGNOSTIC_FEATURES],
+        "diagnostic_assisted": list(X),
     }
     for scenario, features in scenarios.items():
         if len(features) < 2:
