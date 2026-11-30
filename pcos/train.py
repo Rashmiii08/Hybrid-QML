@@ -113,13 +113,17 @@ def subset(indices, y, limit):
     return np.sort(selected)
 
 
+def full_split(y):
+    return train_test_split(
+        np.arange(len(y)), test_size=.25, stratify=y, random_state=SEED,
+    )
+
+
 def run(path, output, sheet=None, quantum_train=96, quantum_test=36, qubits=(2, 4)):
     if min(quantum_train, quantum_test) < 4:
         raise ValueError("Quantum sample caps must be at least four.")
     X, y, data_report = load_data(path, sheet)
-    train_ids, test_ids = train_test_split(
-        np.arange(len(X)), test_size=.25, stratify=y, random_state=SEED,
-    )
+    train_ids, test_ids = full_split(y)
     report = {
         "data": data_report, "seed": SEED, "dataset_sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(),
         "split": {"test_fraction": .25, "train": len(train_ids), "test": len(test_ids)},
@@ -177,10 +181,21 @@ def main():
     parser.add_argument("--data", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--sheet")
+    parser.add_argument("--qsvc-study", action="store_true", help="Run only the exploratory matched symptom study.")
+    parser.add_argument("--study-sizes", nargs="+", type=int, default=[96, 160, 240])
+    parser.add_argument("--study-repeats", type=int, default=2)
     parser.add_argument("--quantum-train", default=96, type=int)
     parser.add_argument("--quantum-test", default=36, type=int)
     parser.add_argument("--qubits", nargs="+", type=int, choices=[2, 4], default=[2, 4])
     args = parser.parse_args()
+    if args.qsvc_study:
+        from pcos.qsvc_study import run_study
+
+        run_study(
+            args.data, args.output, args.sheet, args.study_sizes, args.qubits,
+            args.study_repeats,
+        )
+        return 0
     report = run(args.data, args.output, args.sheet, args.quantum_train, args.quantum_test, args.qubits)
     return bool(report["failures"])
 

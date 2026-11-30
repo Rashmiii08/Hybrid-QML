@@ -68,3 +68,58 @@ Potential follow-up work includes verifying feature coding against source docume
 **What does a high follicle importance mean?** The fitted model relies on follicle measurements for this cohort. Those measurements overlap with diagnostic criteria, so the result does not demonstrate prospective screening.
 
 **What would justify a quantum advantage claim?** A reproducible benefit against appropriately tuned classical baselines at equivalent data budgets, with uncertainty and computational trade-offs reported. Exact simulation on a small dataset alone cannot demonstrate a hardware advantage.
+
+## Exploratory symptom-only QSVC study
+
+Run this study separately from the original benchmark. It uses the same loader and
+seed-42 stratified split. On the project workbook that gives 405 training and 136
+test records. The study draws nested stratified cohorts of 96, 160 and 240 from the
+training partition, largest to smallest. The ordered test rows stay fixed across
+all cohorts, feature budgets and models. The report records hashes of ordered row
+positions and the workbook file hash so these choices can be reproduced without
+exporting individual predictions or identifiers.
+
+For each cohort and budget, the study uses two repeats of three stratified folds.
+The feature selector, imputer and angle scaler are fitted separately inside each
+fold. The grid compares ANOVA and mutual information, one and two ZZ repetitions,
+and linear and full entanglement for four qubits. With two qubits the two
+entanglement names give the same single edge, so only linear is evaluated. QSVC
+tunes C over 0.1, 1 and 10. Its fold fidelity matrix is reused across C values.
+The final quantum model is Qiskit's QSVC. The classical RBF SVM searches those C
+values and gamma values of `scale`, 0.01, 0.1 and 1.0.
+
+Mean training-only balanced accuracy chooses the QSVC selector, circuit and C
+within each cohort and budget. The RBF SVM chooses C and gamma using the same
+folds and the QSVC-selected feature-selection method. The final pair shares one
+preprocessor fitted on the entire cohort, so its selected columns and transformed
+inputs are identical. The report retains all validation candidates with their
+fold scores, means and standard deviations. It also reports a baseline that
+always predicts the majority class in the training cohort.
+
+The original test partition has been inspected, so these scores are exploratory.
+The test scores do not choose settings. Validation means are tuning scores, and
+the fold standard deviations describe variation across folds. They are not
+confidence intervals. Fit and prediction times include the corresponding shared
+preprocessing time for each model. Joint search time is reported separately.
+Simulation timings do not represent quantum hardware performance.
+
+### Verified workbook run
+
+The workbook SHA-256 matched the original benchmark. All six pairs used the
+same 136 test records. The table reports held-out balanced accuracy, rounded
+to one decimal. The majority-class baseline achieved 50.0% in each pair.
+
+| Training records | Symptom inputs | RBF SVM | QSVC |
+|---:|---:|---:|---:|
+| 96 | 2 | 73.0% | 73.0% |
+| 96 | 4 | 77.3% | 76.1% |
+| 160 | 2 | 79.5% | 79.5% |
+| 160 | 4 | 83.2% | 83.8% |
+| 240 | 2 | 79.5% | 79.5% |
+| 240 | 4 | 79.4% | 81.1% |
+
+ANOVA was selected by QSVC training validation in all six configurations. The
+four-input 160- and 240-record QSVC fits used two repetitions and full
+entanglement. The four-input test scores did not increase monotonically with
+cohort size. This single fixed partition provides no independent estimate of
+a quantum advantage.

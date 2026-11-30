@@ -43,3 +43,19 @@ The output directory must be new. Use a separate run directory for every rerun. 
 Each run writes `report.json` and fitted Joblib bundles. Keep the run directory private because it contains held-out labels and fitted artifacts. Load only artifacts created locally by this project. Joblib can execute code while loading. Streamlit reads saved results and performs inference on demand. It can start before training and shows a setup message while artifacts are missing.
 
 See [research methodology and viva](docs/research.md) for the design, metrics, architecture, and reproduction details. Automated tests use generated fixtures solely to verify software. See [real-data results](docs/results.md) for held-out scores from the supplied workbook.
+
+### Run the exploratory QSVC study
+
+From the checkout root, with the workbook and virtual environment set up as above:
+
+```powershell
+.\.venv\Scripts\python.exe -m pcos.train --qsvc-study --data data/PCOS_data_without_infertility.xlsx --sheet Full_new --output runs/pcos_qsvc_study
+```
+
+This command runs only the matched symptom study and writes a separate
+`report.json`. Reuse of an existing output directory is rejected. For a quick
+development run, add `--study-sizes 96 --qubits 2 --study-repeats 1` and use a
+different output directory. After a successful run, open **Research Insights →
+Exploratory QSVC learning curves**. If using a custom output directory, set
+`$env:PCOS_STUDY_DIR` before starting Streamlit. The study uses a previously
+inspected test partition and is labeled exploratory.

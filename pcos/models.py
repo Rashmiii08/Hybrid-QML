@@ -1,4 +1,6 @@
 """Fold-fitted preprocessing and genuine statevector fidelity classification."""
+from functools import partial
+
 import numpy as np
 from qiskit.circuit.library import zz_feature_map
 from qiskit_machine_learning.algorithms import QSVC
@@ -6,7 +8,7 @@ from qiskit_machine_learning.kernels import FidelityStatevectorKernel
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.feature_selection import SelectKBest, f_classif
+from sklearn.feature_selection import SelectKBest, f_classif, mutual_info_classif
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
@@ -28,15 +30,33 @@ class ClinicalSelector(TransformerMixin, BaseEstimator):
             self.selected_ = list(X.columns)
         else:
             imputed = SimpleImputer(strategy="median", keep_empty_features=True).fit_transform(X)
-            selector = SelectKBest(f_classif, k=self.budget).fit(imputed, y)
+            selector = SelectKBest(self.score_function(X), k=self.budget).fit(imputed, y)
             self.selected_ = list(self.feature_names_in_[selector.get_support()])
         return self
+
+    def score_function(self, X):
+        return f_classif
 
     def transform(self, X):
         return X.loc[:, self.selected_]
 
     def get_feature_names_out(self, input_features=None):
         return np.asarray(self.selected_)
+
+
+class MutualInformationSelector(ClinicalSelector):
+    """Use discrete MI for coded categories and continuous MI for measurements."""
+
+    def __init__(self, budget="all", seed=42):
+        super().__init__(budget)
+        self.seed = seed
+
+    def score_function(self, X):
+        return partial(
+            mutual_info_classif,
+            discrete_features=[name in CATEGORY_VALUES for name in X],
+            random_state=self.seed,
+        )
 
 
 def categorical_columns(frame):
@@ -47,16 +67,24 @@ def numeric_columns(frame):
     return [c for c in frame if c not in CATEGORY_VALUES]
 
 
+def angle_preprocessor():
+    return Pipeline([
+        ("impute", SimpleImputer(strategy="median", keep_empty_features=True)),
+        ("angle", MinMaxScaler(feature_range=(0, np.pi), clip=True)),
+    ])
+
+
+def fidelity_kernel(budget, repetitions=1, entanglement="linear"):
+    circuit = zz_feature_map(budget, reps=repetitions, entanglement=entanglement)
+    return FidelityStatevectorKernel(feature_map=circuit)
+
+
 def pipeline(model, budget, seed):
     if model in {"QSVC", "Matched RBF SVM"}:
-        prep = Pipeline([
-            ("impute", SimpleImputer(strategy="median", keep_empty_features=True)),
-            ("angle", MinMaxScaler(feature_range=(0, np.pi), clip=True)),
-        ])
+        prep = angle_preprocessor()
         if model == "QSVC":
-            circuit = zz_feature_map(budget, reps=1, entanglement="linear")
             estimator = QSVC(
-                quantum_kernel=FidelityStatevectorKernel(feature_map=circuit),
+                quantum_kernel=fidelity_kernel(budget),
                 class_weight="balanced", random_state=seed,
             )
         else:

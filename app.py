@@ -28,6 +28,7 @@ SCENARIOS = {
     "diagnostic_assisted": "Diagnostic-assisted (including AMH and ultrasound)",
 }
 RUN = Path(os.environ.get("PCOS_RUN_DIR", "runs/pcos"))
+STUDY = Path(os.environ.get("PCOS_STUDY_DIR", "runs/pcos_qsvc_study"))
 st.set_page_config(page_title="PCOS Research Lab", layout="wide")
 st.markdown("""
 <style>
@@ -324,6 +325,73 @@ def explain(report):
     st.caption("Correlated inputs can split importance. Negative values can occur by chance. This is a global model explanation. Causal conclusions require a different study design.")
 
 
+def exploratory_study(report):
+    try:
+        study = cached_report(str(STUDY.resolve()), (STUDY / "report.json").stat().st_mtime_ns)
+    except FileNotFoundError:
+        return
+    except (OSError, ValueError):
+        st.warning("The exploratory QSVC study report could not be read.")
+        return
+    if study.get("schema") != "pcos-qsvc-study-v1" or not study.get("results"):
+        return
+    if report and study["dataset_sha256"] != report.get("dataset_sha256"):
+        st.warning("The exploratory study and the main report were generated from different workbook files.")
+        return
+    st.subheader("Exploratory QSVC learning curves")
+    st.caption(
+        "Symptom-only experiments on nested training cohorts. Within each pair, the models "
+        "share the training and test records, selected inputs, and preprocessing. "
+        "The original test partition had already been inspected."
+    )
+    metrics = {"balanced_accuracy": "Balanced accuracy", **METRICS}
+    budget = st.radio(
+        "Study feature budget", sorted({row["budget"] for row in study["results"]}),
+        format_func=lambda value: f"{value} inputs", horizontal=True,
+    )
+    metric = st.selectbox("Study chart metric", list(metrics), format_func=metrics.get)
+    pairs = [row for row in study["results"] if row["budget"] == budget]
+    frame = pd.DataFrame([
+        {
+            "Training records": pair["train_count"], "Test records": pair["test_count"],
+            "Model": model["model"], **{label: model["metrics"][key] for key, label in metrics.items()},
+            "CV mean": model["cv_mean"], "CV SD": model["cv_std"],
+            "Fit (s)": model["train_seconds"], "Predict (s)": model["inference_seconds"],
+            "Selector": pair["selector"], "Inputs": ", ".join(pair["features"]),
+            "Circuit": f"ZZ · {circuit['repetitions']} reps · {circuit['entanglement']}" if (
+                circuit := model["circuit"]
+            ) else "RBF",
+        }
+        for pair in pairs for model in pair["models"]
+    ])
+    baseline = pd.DataFrame([
+        {"Training records": pair["train_count"], "Model": "Majority class",
+         metrics[metric]: pair["majority_baseline"]["metrics"][metric]}
+        for pair in pairs
+    ])
+    figure = px.line(
+        pd.concat([frame, baseline], ignore_index=True), x="Training records",
+        y=metrics[metric], color="Model", markers=True,
+        color_discrete_map={"QSVC": MODEL_COLORS["QSVC"], "RBF SVM": MODEL_COLORS["Matched RBF SVM"],
+                            "Majority class": "#697B8B"},
+    )
+    figure.update_yaxes(range=[0, 1], tickformat=".2f" if metric == "f1" else ".0%")
+    figure.update_xaxes(tickmode="array", tickvals=[pair["train_count"] for pair in pairs])
+    chart(figure)
+    st.dataframe(frame, hide_index=True, width="stretch")
+    with st.expander("Training-only validation results"):
+        size = st.selectbox("Study training records", [pair["train_count"] for pair in pairs])
+        pair = next(row for row in pairs if row["train_count"] == size)
+        st.caption(f"{pair['cv_folds']} stratified folds × {pair['cv_repeats']} repeats. "
+                   "Balanced accuracy determines the settings before holdout scoring.")
+        st.dataframe(pd.DataFrame([
+            {"Model": row["model"], "Selector": row["selector"],
+             "Parameters": str(row["parameters"]), "Circuit": str(row["circuit"] or "RBF"),
+             "CV mean": row["cv_mean"], "CV SD": row["cv_std"]}
+            for row in pair["validation_candidates"]
+        ]), hide_index=True, width="stretch")
+
+
 def research(report):
     st.title("Research Insights")
     st.write("How much classification performance can a small clinical feature budget retain, and how does the fidelity kernel compare with an RBF kernel on identical examples?")
@@ -342,6 +410,7 @@ def research(report):
         for item in report["failures"]:
             st.warning(f"{item['scenario']}: {item['error']}")
         comparison(report, matched_only=True)
+    exploratory_study(report)
     st.subheader("Limitations and future work")
     st.write("The cohort is retrospective. External validation, prospective outcomes, model calibration, and hardware-noise experiments are future work. Exact statevector timings describe this simulator and machine.")
 
