@@ -59,3 +59,19 @@ different output directory. After a successful run, open **Research Insights →
 Exploratory QSVC learning curves**. If using a custom output directory, set
 `$env:PCOS_STUDY_DIR` before starting Streamlit. The study uses a previously
 inspected test partition and is labeled exploratory.
+
+### Run the QAMO-FS experiment
+
+From the project root in PowerShell, use the existing environment and workbook:
+
+```powershell
+.\.venv\Scripts\python.exe -m pcos.qamo --data data/PCOS_data_without_infertility.xlsx --sheet Full_new --output runs/pcos_qamo_fs
+.\.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+Open **Research Insights → QAMO-FS feature selection study**. Use a new output
+directory on rerun and set `$env:PCOS_QAMO_DIR` to that directory before launching
+Streamlit. For a quick run, add `--records 48 --outer-folds 2 --budgets 2` and
+use a separate output directory. The command produces an aggregate report and
+leaves the original trained models available for the Prediction page.
+[Method and results](docs/qamo-fs.md)

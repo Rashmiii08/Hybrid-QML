@@ -28,6 +28,7 @@ SCENARIOS = {
     "diagnostic_assisted": "Diagnostic-assisted (including AMH and ultrasound)",
 }
 RUN = Path(os.environ.get("PCOS_RUN_DIR", "runs/pcos"))
+QAMO = Path(os.environ.get("PCOS_QAMO_DIR", "runs/pcos_qamo_fs"))
 STUDY = Path(os.environ.get("PCOS_STUDY_DIR", "runs/pcos_qsvc_study"))
 st.set_page_config(page_title="PCOS Research Lab", layout="wide")
 st.markdown("""
@@ -201,38 +202,80 @@ def matched_pairs(rows):
     return pairs
 
 
+INPUT_LABELS = {
+    "Age (yrs)": "Age (years)", "Weight (Kg)": "Weight (kg)", "Height(Cm)": "Height (cm)",
+    "BMI": "Body mass index (kg/m²)", "Cycle(R/I)": "Menstrual cycle regularity",
+    "Cycle length(days)": "Cycle length (days, as coded in the dataset)",
+    "hair growth(Y/N)": "Excess hair growth", "Pimples(Y/N)": "Acne",
+    "Fast food (Y/N)": "Fast food consumption", "Reg.Exercise(Y/N)": "Regular exercise",
+    "AMH(ng/mL)": "Anti-Müllerian hormone (ng/mL)",
+    "Follicle No. (L)": "Left ovary follicle count", "Follicle No. (R)": "Right ovary follicle count",
+    "Avg. F size (L) (mm)": "Average left follicle size (mm)",
+    "Avg. F size (R) (mm)": "Average right follicle size (mm)",
+    "Endometrium (mm)": "Endometrial thickness (mm)",
+    "BP _Systolic (mmHg)": "Systolic blood pressure (mmHg)",
+    "BP _Diastolic (mmHg)": "Diastolic blood pressure (mmHg)",
+}
+DEMO_SYMPTOMS = {
+    "Age (yrs)": 26., "Weight (Kg)": 64., "Height(Cm)": 162., "BMI": 24.4,
+    "Cycle(R/I)": 4, "Cycle length(days)": None, "Weight gain(Y/N)": 0,
+    "hair growth(Y/N)": 1, "Skin darkening (Y/N)": 0, "Hair loss(Y/N)": 0,
+    "Pimples(Y/N)": 1, "Fast food (Y/N)": 0, "Reg.Exercise(Y/N)": 1,
+}
+
+
+def input_label(name):
+    return INPUT_LABELS.get(name, name.replace("(Y/N)", "").strip())
+
+
 def prediction(report):
     st.title("PCOS Prediction")
-    st.caption("Educational research prototype. Use example values to explore how an experimental classifier responds.")
+    st.caption("Research demonstration only. Use fictional inputs and omit personal identifiers. Results cannot confirm or rule out PCOS.")
     rows = {r["artifact"]: r for r in report["results"]}
     if not rows:
         st.info("Train a model to explore experimental predictions.")
         return
     chosen = st.selectbox("Trained experiment", list(rows), format_func=lambda value: run_label(rows[value]))
-    model_performance(rows[chosen], rows.values())
+    row = rows[chosen]
+    model_performance(row, rows.values())
     try:
         bundle = cached_model(str(RUN.resolve()), chosen, (RUN / chosen).stat().st_mtime_ns)
     except Exception as exc:
         st.error(f"Could not load the trained model. {exc}")
         return
+    st.subheader("Model inputs")
+    st.caption(f"{row['model']} · {SCENARIOS[row['scenario']]}")
+    st.write(", ".join(input_label(name) for name in bundle["features"]))
+    demo = st.checkbox("Fill a fictional symptom example") if row["scenario"] == "symptoms" else False
+    st.caption("Leave unknown fields blank. The model uses training-derived imputation. At least one input is required.")
     inputs = {}
-    with st.form(f"prediction-{chosen}"):
+    with st.form(f"prediction-{chosen}-{demo}"):
         columns = st.columns(2)
         for i, feature in enumerate(bundle["features"]):
+            default = DEMO_SYMPTOMS.get(feature) if demo else None
             with columns[i % 2]:
                 if feature in CATEGORY_VALUES:
                     names = {0: "No", 1: "Yes"} if "(Y/N)" in feature else {}
                     if feature == "Cycle(R/I)":
                         names = {2: "Regular (2)", 4: "Irregular (4)"}
                     inputs[feature] = st.selectbox(
-                        feature, [None, *CATEGORY_VALUES[feature]],
+                        input_label(feature), [None, *CATEGORY_VALUES[feature]],
+                        index=[None, *CATEGORY_VALUES[feature]].index(default),
                         format_func=lambda value, names=names: "Unknown" if value is None else names.get(value, str(value)),
                     )
                 else:
                     bounds = bundle["observed_range"][feature]
                     help_text = f"Training data range {bounds[0]:.3g}–{bounds[1]:.3g}." if bounds else None
-                    inputs[feature] = st.number_input(feature, value=None, help=help_text)
+                    inputs[feature] = st.number_input(input_label(feature), min_value=0., value=default, help=help_text)
         submitted = st.form_submit_button("Run experimental prediction", type="primary")
+    importance = sorted(
+        (item for item in row.get("importance", []) if item["mean"] > 0),
+        key=lambda item: item["mean"], reverse=True,
+    )
+    if importance:
+        with st.expander("Which inputs influenced this model?"):
+            st.write(", ".join(input_label(item["feature"]) for item in importance[:3]))
+            st.caption("These were the inputs whose shuffling reduced validation performance most for this experiment. They describe overall model behavior. They do not explain an individual prediction or imply a cause.")
     if submitted:
         try:
             with st.spinner("Evaluating the saved model…"):
@@ -240,7 +283,7 @@ def prediction(report):
         except Exception as exc:
             st.error(str(exc))
         else:
-            st.success(f"Experimental class: {'PCOS-positive' if label else 'PCOS-negative'}")
+            st.success(f"Experimental model output: {'PCOS-positive' if label else 'PCOS-negative'}")
             st.caption("The class reflects patterns learned from historical records. Unknown values use the imputation fitted during training.")
             outside = [
                 name for name, value in inputs.items()
@@ -392,6 +435,67 @@ def exploratory_study(report):
         ]), hide_index=True, width="stretch")
 
 
+def qamo_study(report):
+    st.subheader("QAMO-FS feature selection study")
+    try:
+        study = cached_report(str(QAMO.resolve()), (QAMO / "report.json").stat().st_mtime_ns)
+    except FileNotFoundError:
+        st.info("The QAMO-FS experiment has not been run in this workspace.")
+        return
+    except (OSError, ValueError):
+        st.warning("The QAMO-FS experiment report could not be read.")
+        return
+    if study.get("schema") != "pcos-qamo-v1" or not study.get("results"):
+        st.warning("The QAMO-FS report has no compatible results.")
+        return
+    if report and study["dataset_sha256"] != report["dataset_sha256"]:
+        st.warning("The QAMO-FS report uses a different workbook from the main report.")
+    st.caption(
+        f"Nested cross-validation on {study['records']} symptom-only records from the existing workbook. "
+        "Error bars show outer-fold standard deviations. External validation is still needed."
+    )
+    rows = pd.DataFrame([
+        {"Model": row["model"], "Method": row["method"], "Features": row["budget"],
+         "Kernel seconds": row["kernel_seconds"], "Accuracy": row["metrics"]["accuracy"],
+         "Balanced accuracy": row["metrics"]["balanced_accuracy"],
+         "Sensitivity": row["metrics"]["sensitivity"], "Specificity": row["metrics"]["specificity"],
+         "Precision": row["metrics"]["precision"], "F1": row["metrics"]["f1"],
+         "ROC AUC": row["metrics"]["roc_auc"]}
+        for row in study["results"] if row["method"] != "QAMO-FS adaptive budget"
+    ])
+    score = st.selectbox("QAMO-FS score", ["Balanced accuracy", "Sensitivity", "Specificity",
+                                         "Accuracy", "Precision", "F1", "ROC AUC"])
+    means = rows.groupby(["Model", "Method", "Features"], as_index=False).agg(
+        Mean=(score, "mean"), SD=(score, "std"), Kernel_seconds=("Kernel seconds", "mean"),
+    )
+    model = st.selectbox("QAMO-FS model", ["QSVC", "RBF SVM", "Logistic Regression", "Random Forest"])
+    figure = px.line(means[means["Model"] == model], x="Features", y="Mean", color="Method",
+                     error_y="SD", markers=True, labels={"Mean": score})
+    figure.update_yaxes(range=[0, 1], tickformat=".0%")
+    figure.update_xaxes(dtick=1)
+    chart(figure)
+    st.dataframe(means.rename(columns={"Mean": score, "SD": "Outer-fold SD"}), hide_index=True)
+    quantum = means[means["Model"] == "QSVC"].rename(columns={"Features": "Qubits"})
+    figure = px.line(quantum, x="Qubits", y="Kernel_seconds", color="Method", markers=True,
+                     labels={"Kernel_seconds": "Statevector kernel time (s)"})
+    figure.update_xaxes(dtick=1)
+    chart(figure)
+    st.caption("Kernel timings are local statevector simulation times.")
+    fold = st.selectbox("Pareto frontier outer fold", study["folds"], format_func=lambda row: str(row["fold"]))
+    frontier = {(row["budget"], row["recipe"], str(row["circuit"])) for row in fold["frontier"]}
+    candidates = pd.DataFrame([
+        {"Work proxy": row["work"], "Balanced accuracy": row["balanced_accuracy"],
+         "Sensitivity": row["sensitivity"], "Stability": row["stability"],
+         "Qubits": row["budget"], "Recipe": row["recipe"], "Circuit": str(row["circuit"]),
+         "Candidate": "Pareto frontier" if (row["budget"], row["recipe"], str(row["circuit"])) in frontier
+         else "Other candidate"}
+        for row in fold["candidates"]
+    ])
+    chart(px.scatter(candidates, x="Work proxy", y="Balanced accuracy", color="Candidate",
+                     symbol="Qubits", hover_data=["Sensitivity", "Stability", "Recipe", "Circuit"]))
+    st.caption("The frontier uses inner-validation scores, feature-set stability and resource objectives. The chart shows the work and balanced-accuracy projection.")
+
+
 def research(report):
     st.title("Research Insights")
     st.write("How much classification performance can a small clinical feature budget retain, and how does the fidelity kernel compare with an RBF kernel on identical examples?")
@@ -411,6 +515,7 @@ def research(report):
             st.warning(f"{item['scenario']}: {item['error']}")
         comparison(report, matched_only=True)
     exploratory_study(report)
+    qamo_study(report)
     st.subheader("Limitations and future work")
     st.write("The cohort is retrospective. External validation, prospective outcomes, model calibration, and hardware-noise experiments are future work. Exact statevector timings describe this simulator and machine.")
 
