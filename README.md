@@ -1,3 +1,77 @@
 # Hybrid Quantum Machine Learning Platform for Early Disease Detection
 
-PCOS research case study for SIH26139.
+**SIH26139 · PCOS case study**
+
+An undergraduate research platform for retrospective classification of recorded polycystic ovary syndrome (PCOS) labels. Compare classical models and a genuine Qiskit fidelity-kernel QSVC on small feature budgets. The project title reflects the challenge. Prospective early detection and clinical use require independent validation.
+
+## Problem statement and objectives
+
+SIH26139 calls for biomedical preprocessing, classical and quantum learning, comparative evaluation, and explainable predictions.
+
+1. **Develop a Hybrid Quantum-Classical ML Platform** — Combine classical machine learning with quantum-enhanced models for early disease-risk prediction.
+2. **Preprocess and Optimize Biomedical Data** — Perform data preprocessing, feature selection and dimensionality reduction to prepare data for quantum models.
+3. **Compare Classical and Quantum Approaches** — Benchmark quantum-enhanced models against classical ML using accuracy, sensitivity, specificity and computational efficiency.
+4. **Provide Explainable Predictions** — Generate interpretable predictions and design the platform for use with quantum simulators and near-term quantum hardware.
+
+## Setup
+
+Use Python 3.12. Direct dependency versions are pinned in [requirements.txt](requirements.txt). From the checkout root:
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+On macOS or Linux, use `python3.12 -m venv .venv` and substitute `.venv/bin/python` for `.venv\Scripts\python.exe`.
+
+### Acquire the dataset
+
+Sign in to [Kaggle's Kottarathil PCOS dataset page](https://www.kaggle.com/datasets/prasoonkottarathil/polycystic-ovary-syndrome-pcos), review its current license and usage terms, and download through Kaggle's download flow if those terms allow your use. The workbook used for the recorded experiment was supplied by the project owner. Its contents were inspected locally. Confirm the dataset's current usage terms before redistributing it. The original data is kept local and excluded from Git.
+
+Place the patient-level clinical workbook (commonly named `PCOS_data_without_infertility.xlsx`) under `data/`. A CSV export of the same worksheet is also accepted. For Excel, the loader scans sheet headers for the target `PCOS (Y/N)`. Pass `--sheet "sheet name"` if several sheets match. The training pipeline uses one worksheet and does not join secondary files. The loader validates labels and records observed counts, columns, types, missing cells, exclusions, duplicates, IQR outlier flags, and correlations. The cited reference counts of 541 records, 177 positives, and 364 negatives are expectations to check against the actual file.
+
+### Train, launch, and test
+
+```powershell
+.venv\Scripts\python.exe -m pcos.train --data data/PCOS_data_without_infertility.xlsx --output runs/pcos
+.venv\Scripts\python.exe -m streamlit run app.py
+.venv\Scripts\python.exe -m pytest -q
+```
+
+The output directory must be new. Use a separate run directory for every rerun. To browse a different run, set `$env:PCOS_RUN_DIR = "runs/your-run"` in PowerShell or export `PCOS_RUN_DIR` in Bash before launching Streamlit. Use `--qubits 2 --quantum-train 48 --quantum-test 16` for a quicker experiment. Quantum experiments report runtime failures and return a nonzero status while preserving completed results.
+
+Each run writes `report.json` and fitted Joblib bundles. Keep the run directory private because it contains held-out labels and fitted artifacts. Load only artifacts created locally by this project. Joblib can execute code while loading. Streamlit reads saved results and performs inference on demand. It can start before training and shows a setup message while artifacts are missing.
+
+See [research methodology and viva](docs/research.md) for the design, metrics, architecture, and reproduction details. Automated tests use generated fixtures solely to verify software. See [real-data results](docs/results.md) for held-out scores from the supplied workbook.
+
+### Run the exploratory QSVC study
+
+From the checkout root, with the workbook and virtual environment set up as above:
+
+```powershell
+.\.venv\Scripts\python.exe -m pcos.train --qsvc-study --data data/PCOS_data_without_infertility.xlsx --sheet Full_new --output runs/pcos_qsvc_study
+```
+
+This command runs only the matched symptom study and writes a separate
+`report.json`. Reuse of an existing output directory is rejected. For a quick
+development run, add `--study-sizes 96 --qubits 2 --study-repeats 1` and use a
+different output directory. After a successful run, open **Research Insights →
+Exploratory QSVC learning curves**. If using a custom output directory, set
+`$env:PCOS_STUDY_DIR` before starting Streamlit. The study uses a previously
+inspected test partition and is labeled exploratory.
+
+### Run the QAMO-FS experiment
+
+From the project root in PowerShell, use the existing environment and workbook:
+
+```powershell
+.\.venv\Scripts\python.exe -m pcos.qamo --data data/PCOS_data_without_infertility.xlsx --sheet Full_new --output runs/pcos_qamo_fs
+.\.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+Open **Research Insights → QAMO-FS feature selection study**. Use a new output
+directory on rerun and set `$env:PCOS_QAMO_DIR` to that directory before launching
+Streamlit. For a quick run, add `--records 48 --outer-folds 2 --budgets 2` and
+use a separate output directory. The command produces an aggregate report and
+leaves the original trained models available for the Prediction page.
+[Method and results](docs/qamo-fs.md)
