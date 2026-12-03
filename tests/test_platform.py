@@ -154,4 +154,4 @@ def test_app_missing_artifacts(monkeypatch, tmp_path, app_path):
     monkeypatch.setenv("PCOS_RUN_DIR", str(tmp_path))
     app = AppTest.from_file(str(app_path)).run()
     assert not app.exception
-    assert "Train" in app.info[0].value
+    assert "Restore the original report.json and model files" in app.info[0].value

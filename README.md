@@ -24,13 +24,34 @@ py -3.12 -m venv .venv
 
 On macOS or Linux, use `python3.12 -m venv .venv` and substitute `.venv/bin/python` for `.venv\Scripts\python.exe`.
 
+### Start the final demo on Windows
+
+Copy the verified run folders into the checkout as shown in the
+[demo guide](docs/demo.md). Then run from the project root:
+
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1 --server.port 8581
+```
+
+Open [http://localhost:8581](http://localhost:8581). The demo reads existing
+models and reports. Use the built-in fictional symptom example on the
+Prediction page. The workbook is needed for reproduction, while the demo
+needs only the saved artifacts.
+
+**Final full-workbook results.** Mean balanced accuracy was **80.77%** for
+original adaptive QAMO-FS, **81.17%** for repeated-inner QAMO-FS, and **81.69%**
+for four-feature ANOVA QSVC. Repeated validation gained **0.40 percentage
+points** on average, with mixed fold results and approximately four times
+the mean search time. The results are exploratory.
+[Paired fold results](docs/qamo-repeated-cv.md#verified-full-workbook-results)
+
 ### Acquire the dataset
 
 Sign in to [Kaggle's Kottarathil PCOS dataset page](https://www.kaggle.com/datasets/prasoonkottarathil/polycystic-ovary-syndrome-pcos), review its current license and usage terms, and download through Kaggle's download flow if those terms allow your use. The workbook used for the recorded experiment was supplied by the project owner. Its contents were inspected locally. Confirm the dataset's current usage terms before redistributing it. The original data is kept local and excluded from Git.
 
 Place the patient-level clinical workbook (commonly named `PCOS_data_without_infertility.xlsx`) under `data/`. A CSV export of the same worksheet is also accepted. For Excel, the loader scans sheet headers for the target `PCOS (Y/N)`. Pass `--sheet "sheet name"` if several sheets match. The training pipeline uses one worksheet and does not join secondary files. The loader validates labels and records observed counts, columns, types, missing cells, exclusions, duplicates, IQR outlier flags, and correlations. The cited reference counts of 541 records, 177 positives, and 364 negatives are expectations to check against the actual file.
 
-### Train, launch, and test
+### Recreate missing artifacts and run tests
 
 ```powershell
 .venv\Scripts\python.exe -m pcos.train --data data/PCOS_data_without_infertility.xlsx --output runs/pcos
@@ -75,3 +96,19 @@ Streamlit. For a quick run, add `--records 48 --outer-folds 2 --budgets 2` and
 use a separate output directory. The command produces an aggregate report and
 leaves the original trained models available for the Prediction page.
 [Method and results](docs/qamo-fs.md)
+
+### Run the controlled repeated-inner QAMO-FS study
+
+From the project root in PowerShell:
+
+```powershell
+.\.venv\Scripts\python.exe -m pcos.qamo_repeated --data data/PCOS_data_without_infertility.xlsx --sheet Full_new --output runs/pcos_qamo_repeated_cv
+.\.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+This uses all 541 records and five fixed outer folds. For a small correctness
+check, add `--smoke` and use another output directory. Use `--jobs 2` or more
+to run independent outer folds in parallel if your laptop has spare cores.
+An existing output directory is rejected. The new report is exploratory and
+the previous reports are kept separately.
+[Protocol and comparisons](docs/qamo-repeated-cv.md)
