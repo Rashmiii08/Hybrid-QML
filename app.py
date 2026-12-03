@@ -29,7 +29,7 @@ SCENARIOS = {
 }
 RUN = Path(os.environ.get("PCOS_RUN_DIR", "runs/pcos"))
 QAMO = Path(os.environ.get("PCOS_QAMO_DIR", "runs/pcos_qamo_fs"))
-QAMO_REPEATED = Path("runs/pcos_qamo_repeated_cv")
+QAMO_REPEATED = Path(os.environ.get("PCOS_QAMO_REPEATED_DIR", "runs/pcos_qamo_repeated_cv"))
 STUDY = Path(os.environ.get("PCOS_STUDY_DIR", "runs/pcos_qsvc_study"))
 st.set_page_config(page_title="PCOS Research Lab", layout="wide")
 st.markdown("""
@@ -49,6 +49,11 @@ st.markdown("""
 .hero p {color:#bde8e4; margin:1rem 0 0;}
 .hero .eyebrow {color:#9be1da; font-weight:700; letter-spacing:.09em;
   text-transform:uppercase; font-size:.8rem; margin:0 0 .65rem;}
+@media (max-width: 640px) {
+  .block-container {padding-top: 2rem;}
+  .hero {padding: 1.2rem;}
+  [data-testid="stMetric"] {padding: .55rem .7rem;}
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -79,7 +84,7 @@ def run_label(row):
     return f"{row['model']} · {SCENARIOS[row['scenario']]} · {len(row['features'])} inputs · {COHORTS.get(row['cohort'], row['cohort'])}"
 
 
-def overview(report):
+def overview(report, repeated):
     st.markdown(f"""
     <div class="hero"><p class="eyebrow">SIH26139 · PCOS Research Lab</p>
     <h1>{TITLE}</h1>
@@ -94,6 +99,9 @@ def overview(report):
         tiles[1].metric("Candidate inputs", len(data["missing"]))
         tiles[2].metric("Model families", len({r["model"] for r in results}))
         tiles[3].metric("Completed comparisons", len(results))
+    if repeated:
+        repeated_highlights(repeated)
+        st.caption("See Research Insights for fold scores and how the comparison was run.")
     with st.container(border=True):
         st.subheader("Research workflow")
         st.graphviz_chart("""
@@ -241,8 +249,11 @@ def prediction(report):
     model_performance(row, rows.values())
     try:
         bundle = cached_model(str(RUN.resolve()), chosen, (RUN / chosen).stat().st_mtime_ns)
-    except Exception as exc:
-        st.error(f"Could not load the trained model. {exc}")
+    except FileNotFoundError:
+        st.error(f"Saved model missing. Restore {chosen} alongside report.json in {RUN}.")
+        return
+    except Exception:
+        st.error("The saved model could not be opened. Check that the artifact came from this project and that the installed versions match requirements.txt.")
         return
     st.subheader("Model inputs")
     st.caption(f"{row['model']} · {SCENARIOS[row['scenario']]}")
@@ -281,11 +292,13 @@ def prediction(report):
         try:
             with st.spinner("Evaluating the saved model…"):
                 label = predict(bundle, inputs)
-        except Exception as exc:
+        except ValueError as exc:
             st.error(str(exc))
+        except Exception:
+            st.error("Prediction failed. Check that the model and report came from the same saved run.")
         else:
             st.success(f"Experimental model output: {'PCOS-positive' if label else 'PCOS-negative'}")
-            st.caption("The class reflects patterns learned from historical records. Unknown values use the imputation fitted during training.")
+            st.caption("Experimental classification of a fictional example. The output cannot confirm or rule out PCOS. Unknown values use training-derived imputation.")
             outside = [
                 name for name, value in inputs.items()
                 if value is not None and (bounds := bundle["observed_range"][name])
@@ -371,7 +384,7 @@ def explain(report):
 
 def exploratory_study(report):
     try:
-        study = cached_report(str(STUDY.resolve()), (STUDY / "report.json").stat().st_mtime_ns)
+        study = read_saved_report(STUDY)
     except FileNotFoundError:
         return
     except (OSError, ValueError):
@@ -439,7 +452,7 @@ def exploratory_study(report):
 def qamo_study(report):
     st.subheader("QAMO-FS feature selection study")
     try:
-        study = cached_report(str(QAMO.resolve()), (QAMO / "report.json").stat().st_mtime_ns)
+        study = read_saved_report(QAMO)
     except FileNotFoundError:
         st.info("The QAMO-FS experiment has not been run in this workspace.")
         return
@@ -497,24 +510,67 @@ def qamo_study(report):
     st.caption("The frontier uses inner-validation scores, feature-set stability and resource objectives. The chart shows the work and balanced-accuracy projection.")
 
 
-def repeated_cv_study(report):
-    st.subheader("Repeated inner validation follow-up")
+def read_saved_report(directory):
+    report = cached_report(str(directory.resolve()), (directory / "report.json").stat().st_mtime_ns)
+    if not isinstance(report, dict):
+        raise ValueError("A saved report must contain a JSON object.")
+    return report
+
+
+def repeated_report(report):
     try:
-        study = cached_report(str(QAMO_REPEATED.resolve()), (QAMO_REPEATED / "report.json").stat().st_mtime_ns)
+        study = read_saved_report(QAMO_REPEATED)
     except FileNotFoundError:
-        st.info("The full repeated-validation report is not available yet.")
-        return
+        return None
     except (OSError, ValueError):
-        st.warning("The repeated-validation report could not be read.")
-        return
+        st.warning("The repeated-validation report could not be read. Restore the verified report.json.")
+        return None
     if (study.get("schema") != "pcos-qamo-repeated-v1" or study.get("smoke")
-            or study.get("records") != 541 or len(study.get("folds", [])) != 5):
+            or study.get("records") != 541 or len(study.get("folds", [])) != 5
+            or any(len(fold.get("results", [])) != 5 for fold in study["folds"])):
         st.warning("The report is not a completed five-fold evaluation of the full workbook.")
-        return
+        return None
     if report and study["dataset_sha256"] != report["dataset_sha256"]:
         st.warning("The repeated-validation report uses a different workbook from the main report.")
-        return
+        return None
+    return study
 
+
+def repeated_highlights(study):
+    folds = study["folds"]
+    st.subheader("Full-workbook findings")
+    columns = st.columns(3)
+    for column, method, budget, label in zip(
+        columns,
+        ("Original adaptive QAMO-FS", "Repeated-inner adaptive QAMO-FS", "Repeated-inner ANOVA QSVC"),
+        (None, None, 4),
+        ("Original adaptive QAMO-FS", "Repeated-inner QAMO-FS", "Four-feature ANOVA QSVC"),
+    ):
+        scores = [
+            row["metrics"]["balanced_accuracy"] for fold in folds for row in fold["results"]
+            if row["method"] == method and (budget is None or row["budget"] == budget)
+        ]
+        column.metric(label, f"{sum(scores) / len(scores):.2%}")
+    differences = [fold["paired_balanced_accuracy_difference"] for fold in folds]
+    gain = 100 * sum(differences) / len(folds)
+    original = sum(fold["original_search"]["search_seconds"] for fold in folds) / len(folds)
+    repeated = sum(fold["repeated_search"]["search_seconds"] for fold in folds) / len(folds)
+    wins = sum(value > 0 for value in differences)
+    losses = sum(value < 0 for value in differences)
+    st.caption(
+        f"Mean balanced accuracy across five outer folds on the previously studied workbook. "
+        f"Repeated validation changed the mean by {gain:+.2f} percentage points "
+        f"({wins} folds improved, {losses} declined). Mean search time rose from "
+        f"{original:.1f} to {repeated:.1f} seconds per fold on the simulation host."
+    )
+
+
+def repeated_cv_study(study):
+    st.subheader("Repeated inner validation follow-up")
+    if not study:
+        st.info(f"Restore the verified report at {QAMO_REPEATED / 'report.json'} to view the full-workbook findings.")
+        return
+    repeated_highlights(study)
     st.caption(
         "Exploratory results on shared outer folds from the previously studied workbook. "
         "The paired difference measures repeated-inner minus original adaptive balanced accuracy."
@@ -555,11 +611,12 @@ def repeated_cv_study(report):
         st.caption("Work is a proxy for all inner splits of the selected candidate. Times describe local statevector simulation.")
 
 
-def research(report):
+def research(report, repeated):
     st.title("Research Insights")
     st.write("How much classification performance can a small clinical feature budget retain, and how does the fidelity kernel compare with an RBF kernel on identical examples?")
-    st.subheader("Experimental design")
-    st.write("A stratified 75/25 split reserves the final test records. Cross-validation on training records selects inputs and tunes balanced accuracy. The matched experiment shares rows, inputs and angle preprocessing across both kernels.")
+    repeated_cv_study(repeated)
+    st.subheader("Original benchmark setup")
+    st.write("The original benchmark used a stratified 75/25 split. The later follow-up used five outer folds. Cross-validation on training records selects inputs and tunes balanced accuracy. The matched experiment shares rows, inputs and angle preprocessing across both kernels.")
     st.write("The symptom scenario uses demographic and symptom fields. The clinical scenario adds laboratory tests and vital signs. AMH and ultrasound measurements appear in the separate diagnostic-assisted scenario because they can overlap with diagnostic criteria.")
     st.subheader("Quantum configuration")
     st.write("A one-repetition, linearly entangled ZZ circuit maps each reduced feature vector to a state. Squared overlaps between exact statevectors form the QSVC kernel.")
@@ -575,7 +632,6 @@ def research(report):
         comparison(report, matched_only=True)
     exploratory_study(report)
     qamo_study(report)
-    repeated_cv_study(report)
     st.subheader("Limitations and future work")
     st.write("The cohort is retrospective. External validation, prospective outcomes, model calibration, and hardware-noise experiments are future work. Exact statevector timings describe this simulator and machine.")
 
@@ -584,15 +640,19 @@ st.sidebar.title("PCOS Research Lab")
 st.sidebar.caption("SIH26139 · Research prototype")
 page = st.sidebar.radio("Navigation", PAGES, label_visibility="collapsed")
 try:
-    report = cached_report(str(RUN.resolve()), (RUN / "report.json").stat().st_mtime_ns)
+    report = read_saved_report(RUN)
+    if not {"data", "results", "failures"} <= report.keys():
+        raise ValueError("This directory does not contain the original benchmark report.")
 except (OSError, ValueError) as exc:
     report = None
     if not isinstance(exc, FileNotFoundError):
         st.error(f"Could not read the experiment report. {exc}")
-if page == "Overview":
-    overview(report)
-elif page == "Research Insights":
-    research(report)
+if page in {"Overview", "Research Insights"}:
+    repeated = repeated_report(report)
+    if page == "Overview":
+        overview(report, repeated)
+    else:
+        research(report, repeated)
 elif report:
     if page == "Model Comparison":
         st.title(page)
@@ -602,4 +662,4 @@ elif report:
 else:
     st.title(page)
 if not report:
-    st.info("Train an experiment with the authorized PCOS dataset to populate this dashboard. See the README for the training command.")
+    st.info("Restore the original report.json and model files in runs/pcos, or set PCOS_RUN_DIR to your saved run. Train only if you need to recreate missing artifacts. See the README.")
