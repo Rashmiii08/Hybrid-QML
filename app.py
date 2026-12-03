@@ -29,6 +29,7 @@ SCENARIOS = {
 }
 RUN = Path(os.environ.get("PCOS_RUN_DIR", "runs/pcos"))
 QAMO = Path(os.environ.get("PCOS_QAMO_DIR", "runs/pcos_qamo_fs"))
+QAMO_REPEATED = Path("runs/pcos_qamo_repeated_cv")
 STUDY = Path(os.environ.get("PCOS_STUDY_DIR", "runs/pcos_qsvc_study"))
 st.set_page_config(page_title="PCOS Research Lab", layout="wide")
 st.markdown("""
@@ -496,6 +497,64 @@ def qamo_study(report):
     st.caption("The frontier uses inner-validation scores, feature-set stability and resource objectives. The chart shows the work and balanced-accuracy projection.")
 
 
+def repeated_cv_study(report):
+    st.subheader("Repeated inner validation follow-up")
+    try:
+        study = cached_report(str(QAMO_REPEATED.resolve()), (QAMO_REPEATED / "report.json").stat().st_mtime_ns)
+    except FileNotFoundError:
+        st.info("The full repeated-validation report is not available yet.")
+        return
+    except (OSError, ValueError):
+        st.warning("The repeated-validation report could not be read.")
+        return
+    if (study.get("schema") != "pcos-qamo-repeated-v1" or study.get("smoke")
+            or study.get("records") != 541 or len(study.get("folds", [])) != 5):
+        st.warning("The report is not a completed five-fold evaluation of the full workbook.")
+        return
+    if report and study["dataset_sha256"] != report["dataset_sha256"]:
+        st.warning("The repeated-validation report uses a different workbook from the main report.")
+        return
+
+    st.caption(
+        "Exploratory results on shared outer folds from the previously studied workbook. "
+        "The paired difference measures repeated-inner minus original adaptive balanced accuracy."
+    )
+    paired = pd.DataFrame([
+        {"Outer fold": fold["fold"], "Difference (pp)": 100 * fold["paired_balanced_accuracy_difference"]}
+        for fold in study["folds"]
+    ])
+    st.metric("Mean paired difference", f"{paired['Difference (pp)'].mean():+.2f} pp")
+    figure = px.bar(paired, x="Outer fold", y="Difference (pp)", color_discrete_sequence=[COLORS[0]])
+    figure.update_xaxes(dtick=1)
+    chart(figure)
+    rows = pd.DataFrame([
+        {"Outer fold": fold["fold"],
+         "Method": f"{row['method']} ({row['budget']} features)" if row["method"] == "Repeated-inner ANOVA QSVC"
+         else row["method"],
+         "Balanced accuracy": row["metrics"]["balanced_accuracy"],
+         "Sensitivity": row["metrics"]["sensitivity"], "Specificity": row["metrics"]["specificity"],
+         "Qubits": row["qubits"], "Stability": row["selection"]["stability"],
+         "Work proxy": row["selection"]["work"], "Outer kernel (s)": row["kernel_seconds"],
+         "Selected features": ", ".join(input_label(name) for name in row["features"])}
+        for fold in study["folds"] for row in fold["results"]
+    ])
+    score_columns = ["Balanced accuracy", "Sensitivity", "Specificity"]
+    summary = rows.groupby("Method", sort=False)[score_columns].mean().mul(100).add_suffix(" (%)")
+    st.dataframe(summary.round(2), width="stretch")
+    with st.expander("Per-fold scores, selected features, and search time"):
+        details = rows.copy()
+        details[score_columns] = details[score_columns].mul(100).round(2)
+        st.dataframe(details.rename(columns={name: f"{name} (%)" for name in score_columns}),
+                     hide_index=True, width="stretch")
+        st.dataframe(pd.DataFrame([
+            {"Outer fold": fold["fold"],
+             "Original search (s)": fold["original_search"]["search_seconds"],
+             "Repeated search including ANOVA candidates (s)": fold["repeated_search"]["search_seconds"]}
+            for fold in study["folds"]
+        ]).round(2), hide_index=True, width="stretch")
+        st.caption("Work is a proxy for all inner splits of the selected candidate. Times describe local statevector simulation.")
+
+
 def research(report):
     st.title("Research Insights")
     st.write("How much classification performance can a small clinical feature budget retain, and how does the fidelity kernel compare with an RBF kernel on identical examples?")
@@ -516,6 +575,7 @@ def research(report):
         comparison(report, matched_only=True)
     exploratory_study(report)
     qamo_study(report)
+    repeated_cv_study(report)
     st.subheader("Limitations and future work")
     st.write("The cohort is retrospective. External validation, prospective outcomes, model calibration, and hardware-noise experiments are future work. Exact statevector timings describe this simulator and machine.")
 

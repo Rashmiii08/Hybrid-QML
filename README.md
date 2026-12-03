@@ -75,3 +75,19 @@ Streamlit. For a quick run, add `--records 48 --outer-folds 2 --budgets 2` and
 use a separate output directory. The command produces an aggregate report and
 leaves the original trained models available for the Prediction page.
 [Method and results](docs/qamo-fs.md)
+
+### Run the controlled repeated-inner QAMO-FS study
+
+From the project root in PowerShell:
+
+```powershell
+.\.venv\Scripts\python.exe -m pcos.qamo_repeated --data data/PCOS_data_without_infertility.xlsx --sheet Full_new --output runs/pcos_qamo_repeated_cv
+.\.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+This uses all 541 records and five fixed outer folds. For a small correctness
+check, add `--smoke` and use another output directory. Use `--jobs 2` or more
+to run independent outer folds in parallel if your laptop has spare cores.
+An existing output directory is rejected. The new report is exploratory and
+the previous reports are kept separately.
+[Protocol and comparisons](docs/qamo-repeated-cv.md)
