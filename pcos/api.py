@@ -1,0 +1,336 @@
+"""Read-only HTTP interface for trusted local PCOS experiment artifacts."""
+
+import os
+from functools import lru_cache
+from pathlib import Path
+from threading import Lock
+from typing import Annotated, Literal
+
+from fastapi import FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
+
+from pcos.data import CATEGORY_VALUES
+from pcos.models import fidelity_kernel
+from pcos.predict import load_model, load_report, predict
+
+app = FastAPI(title="Qureva AI", version="1.0.0")
+RUNS = {
+    "benchmark": ("PCOS_RUN_DIR", "runs/pcos", None),
+    "learning": ("PCOS_STUDY_DIR", "runs/pcos_qsvc_study", "pcos-qsvc-study-v1"),
+    "qamo": ("PCOS_QAMO_DIR", "runs/pcos_qamo_fs", "pcos-qamo-v1"),
+    "repeated": ("PCOS_QAMO_REPEATED_DIR", "runs/pcos_qamo_repeated_cv", "pcos-qamo-repeated-v1"),
+}
+LABELS = {
+    "Age (yrs)": "Age (years)", "Weight (Kg)": "Weight (kg)", "Height(Cm)": "Height (cm)",
+    "BMI": "Body mass index (kg/m²)", "Cycle(R/I)": "Menstrual cycle regularity",
+    "Cycle length(days)": "Cycle length (days, workbook definition)",
+    "hair growth(Y/N)": "Excess hair growth", "Pimples(Y/N)": "Acne",
+    "Fast food (Y/N)": "Fast food consumption", "Reg.Exercise(Y/N)": "Regular exercise",
+    "AMH(ng/mL)": "Anti-Müllerian hormone (ng/mL)",
+    "Follicle No. (L)": "Left ovary follicle count", "Follicle No. (R)": "Right ovary follicle count",
+    "BP _Systolic (mmHg)": "Systolic blood pressure (mmHg)",
+    "BP _Diastolic (mmHg)": "Diastolic blood pressure (mmHg)",
+}
+DEMO = {
+    "Age (yrs)": 26., "Weight (Kg)": 64., "Height(Cm)": 162., "BMI": 24.4,
+    "Cycle(R/I)": 4, "Weight gain(Y/N)": 0, "hair growth(Y/N)": 1,
+    "Skin darkening (Y/N)": 0, "Hair loss(Y/N)": 0, "Pimples(Y/N)": 1,
+    "Fast food (Y/N)": 0, "Reg.Exercise(Y/N)": 1,
+}
+NUMBERS = ("accuracy", "balanced_accuracy", "sensitivity", "specificity", "precision", "f1", "roc_auc")
+
+
+class ModelSummary(BaseModel):
+    id: str
+    model: str
+    scenario: str
+    cohort: str
+    features: list[str]
+    available: bool
+    metrics: dict[str, float]
+    train_count: int
+    test_count: int
+    train_seconds: float
+    inference_seconds: float
+    qubits: int | None
+    confusion_matrix: list[list[int]]
+
+
+class Feature(BaseModel):
+    name: str
+    label: str
+    kind: Literal["category", "number"]
+    choices: dict[int, str]
+    observed_range: tuple[float, float] | None
+    example: float | None
+
+
+class PredictionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    inputs: dict[str, Annotated[FiniteFloat, Field(strict=True)] | None] = Field(max_length=50)
+
+
+class PredictionOutput(BaseModel):
+    experimental_class: Literal["PCOS-positive class", "PCOS-negative class"]
+    imputed_fields: list[str]
+    outside_observed_range: list[str]
+
+
+def directory(name):
+    env, default, _ = RUNS[name]
+    return Path(os.getenv(env, default)).resolve()
+
+
+@lru_cache(maxsize=12)
+def cached_report(root, stamp):
+    return load_report(root)
+
+
+def report(name):
+    root = directory(name)
+    try:
+        data = cached_report(root, (root / "report.json").stat().st_mtime_ns)
+    except FileNotFoundError:
+        raise HTTPException(404, f"Saved {name} report is missing. Restore {root.name}/report.json.")
+    except (OSError, ValueError):
+        raise HTTPException(503, f"Saved {name} report could not be opened.")
+    schema = RUNS[name][2]
+    if not isinstance(data, dict) or (schema and data.get("schema") != schema):
+        raise HTTPException(503, f"Saved {name} report has an incompatible format.")
+    required = ("data", "results") if name == "benchmark" else ("results",) if name != "repeated" else ("folds",)
+    if any(key not in data for key in required):
+        raise HTTPException(503, f"Saved {name} report is incomplete.")
+    return data
+
+
+def study_report(name):
+    data = report(name)
+    try:
+        workbook = report("benchmark").get("dataset_sha256")
+    except HTTPException:
+        workbook = None
+    if workbook and data.get("dataset_sha256") != workbook:
+        raise HTTPException(409, f"The saved {name} report uses a different workbook from the benchmark.")
+    return data
+
+
+def model_index():
+    return {row["artifact"]: row for row in report("benchmark")["results"]}
+
+
+def model_row(model_id):
+    row = model_index().get(model_id)
+    if row is None:
+        raise HTTPException(404, "That model is not in the saved benchmark report.")
+    return row
+
+
+def model_path(model_id):
+    root = directory("benchmark")
+    path = root / model_id
+    if path.parent != root or path.resolve().parent != root or not model_id.endswith(".joblib"):
+        raise HTTPException(404, "Invalid saved model identifier.")
+    return path
+
+
+@lru_cache(maxsize=16)
+def cached_model(root, name, stamp):
+    return load_model(root, name)
+
+
+def bundle(model_id):
+    path = model_path(model_id)
+    try:
+        return cached_model(path.parent, path.name, path.stat().st_mtime_ns)
+    except FileNotFoundError:
+        raise HTTPException(404, "Saved model file missing. Restore the original run directory.")
+    except Exception:
+        raise HTTPException(503, "Saved model could not be opened. Check the trusted artifact and pinned Python dependencies.")
+
+
+def metrics_of(row):
+    return {key: row["metrics"][key] for key in NUMBERS if key in row["metrics"]}
+
+
+def summary(row):
+    return ModelSummary(
+        id=row["artifact"], model=row["model"], scenario=row["scenario"], cohort=row["cohort"],
+        features=row["features"], available=model_path(row["artifact"]).is_file(),
+        metrics=metrics_of(row), qubits=(row["quantum"] or {}).get("qubits"),
+        train_count=row["train_count"], test_count=row["test_count"],
+        train_seconds=row["train_seconds"], inference_seconds=row["inference_seconds"],
+        confusion_matrix=row["metrics"]["confusion_matrix"],
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request, exc):
+    return JSONResponse({"detail": "Send numeric values or null for the selected model’s fields."}, status_code=422)
+
+
+@app.get("/api/health")
+def health():
+    states = {}
+    for name in RUNS:
+        try:
+            report(name)
+            states[name] = "available"
+        except HTTPException as exc:
+            states[name] = "missing" if exc.status_code == 404 else "unreadable"
+    return {"status": "ok", "reports": states}
+
+
+@app.get("/api/dataset")
+def dataset():
+    data = report("benchmark")["data"]
+    return {
+        "records": data["records"], "classes": data["classes"], "sheet": data["sheet"],
+        "columns": len(data["missing"]), "missing": data["missing"],
+        "duplicates": data["duplicate_records"], "outliers": data["outliers"],
+        "correlations": data["correlation"],
+    }
+
+
+@app.get("/api/models", response_model=list[ModelSummary])
+def models():
+    return [summary(row) for row in model_index().values()]
+
+
+@app.get("/api/models/{model_id}", response_model=ModelSummary)
+def performance(model_id: str):
+    return summary(model_row(model_id))
+
+
+@app.get("/api/models/{model_id}/features", response_model=list[Feature])
+def features(model_id: str):
+    row = model_row(model_id)
+    saved = bundle(model_id)
+    result = []
+    for name in saved["features"]:
+        options = CATEGORY_VALUES.get(name, ())
+        choices = {value: str(value) for value in options}
+        if "(Y/N)" in name:
+            choices = {0: "No", 1: "Yes"}
+        if name == "Cycle(R/I)":
+            choices = {2: "Regular", 4: "Irregular"}
+        result.append(Feature(
+            name=name, label=LABELS.get(name, name.replace("(Y/N)", "").strip()),
+            kind="category" if options else "number", choices=choices,
+            observed_range=saved["observed_range"].get(name),
+            example=DEMO.get(name) if row["scenario"] == "symptoms" else None,
+        ))
+    return result
+
+
+# A saved QSVC kernel owns mutable caches. Serialize local inference calls.
+prediction_lock = Lock()
+
+
+@app.post("/api/models/{model_id}/predict", response_model=PredictionOutput)
+def prediction(model_id: str, request: PredictionInput):
+    model_row(model_id)
+    saved = bundle(model_id)
+    if any(value is not None and value < 0 for value in request.inputs.values()):
+        raise HTTPException(422, "Measurements and category codes must be nonnegative. Leave unknown values blank.")
+    try:
+        with prediction_lock:
+            label = predict(saved, request.inputs)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except Exception:
+        raise HTTPException(503, "Prediction could not complete with this saved model.")
+    return PredictionOutput(
+        experimental_class="PCOS-positive class" if label else "PCOS-negative class",
+        imputed_fields=[key for key, value in request.inputs.items() if value is None],
+        outside_observed_range=[
+            key for key, value in request.inputs.items()
+            if value is not None and (bounds := saved["observed_range"].get(key))
+            and not bounds[0] <= value <= bounds[1]
+        ],
+    )
+
+
+@app.get("/api/models/{model_id}/explainability")
+def explainability(model_id: str):
+    return {"scope": "global", "importance": [
+        {"feature": LABELS.get(row["feature"], row["feature"]), "mean": row["mean"], "std": row["std"]}
+        for row in model_row(model_id)["importance"]
+    ]}
+
+
+@app.get("/api/comparisons")
+def comparisons():
+    study = study_report("learning")
+    return [
+        {key: row[key] for key in ("budget", "train_count", "test_count", "features", "selector")}
+        | {"models": [
+            {"name": m["model"], "metrics": metrics_of(m), "fit_seconds": m["train_seconds"],
+             "prediction_seconds": m["inference_seconds"], "circuit": m["circuit"]}
+            for m in row["models"]
+        ]}
+        for row in study["results"]
+    ]
+
+
+def research_result(row):
+    return {key: row[key] for key in (
+        "method", "model", "budget", "qubits", "features", "circuit", "kernel_seconds",
+        "train_seconds", "inference_seconds",
+    )} | {"metrics": metrics_of(row)}
+
+
+@app.get("/api/research/{study}")
+def research(study: Literal["qamo", "repeated"]):
+    data = study_report(study)
+    if study == "repeated":
+        if data.get("smoke") or data.get("records") != 541 or len(data["folds"]) != 5 or any(
+            len(fold.get("results", [])) != 5 for fold in data["folds"]
+        ):
+            raise HTTPException(503, "The repeated validation report must contain the full five-fold study.")
+        return {"records": data["records"], "folds": [
+            {"fold": fold["fold"], "difference": fold["paired_balanced_accuracy_difference"],
+             "original_seconds": fold["original_search"]["search_seconds"],
+             "repeated_seconds": fold["repeated_search"]["search_seconds"],
+             "results": [research_result(row) for row in fold["results"]]}
+            for fold in data["folds"]
+        ]}
+    return {
+        "records": data["records"],
+        "results": [research_result(row) | {"fold": row["fold"]} for row in data["results"]],
+        "frontiers": [{"fold": fold["fold"], "candidates": [
+            {key: row[key] for key in ("budget", "recipe", "stability", "work", "balanced_accuracy", "sensitivity")}
+            for row in fold["frontier"]
+        ]} for fold in data["folds"]],
+    }
+
+
+def describe_circuit(circuit):
+    return {
+        "qubits": circuit.num_qubits, "depth": circuit.depth(),
+        "gates": [{"name": instruction.operation.name,
+                   "wires": [circuit.find_bit(q).index for q in instruction.qubits],
+                   "parameters": [str(p) for p in instruction.operation.params]}
+                  for instruction in circuit.data],
+    }
+
+
+@app.get("/api/models/{model_id}/circuit")
+def saved_circuit(model_id: str):
+    row = model_row(model_id)
+    if not row["quantum"]:
+        raise HTTPException(404, "This model does not use a quantum feature map.")
+    kernel = bundle(model_id)["pipeline"].named_steps["model"].quantum_kernel
+    return describe_circuit(kernel.feature_map) | {"features": row["features"], "configuration": row["quantum"]}
+
+
+@app.get("/api/circuits/study/{budget}")
+def study_circuit(budget: Literal["2", "3", "4"]):
+    row = next((row for row in study_report("qamo")["results"]
+                if row["model"] == "QSVC" and row["budget"] == int(budget)), None)
+    if row is None:
+        raise HTTPException(404, "No saved QAMO-FS configuration for that budget.")
+    config = row["circuit"]
+    circuit = fidelity_kernel(row["budget"], **config).feature_map
+    return describe_circuit(circuit) | {"features": row["features"], "configuration": config}

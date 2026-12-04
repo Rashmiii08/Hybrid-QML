@@ -1,0 +1,99 @@
+"""API contract checks using isolated software fixtures."""
+import json
+
+import joblib
+import pandas as pd
+import pytest
+
+pytest.importorskip("fastapi")
+pytest.importorskip("httpx")
+from fastapi.testclient import TestClient
+
+from pcos.api import app
+from pcos.models import pipeline
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("PCOS_RUN_DIR", str(tmp_path))
+    for variable in ("PCOS_STUDY_DIR", "PCOS_QAMO_DIR", "PCOS_QAMO_REPEATED_DIR"):
+        monkeypatch.setenv(variable, str(tmp_path / "missing"))
+    features = ["Age (yrs)", "hair growth(Y/N)"]
+    train = pd.DataFrame([[22, 0], [25, 1], [24, 0], [27, 1]], columns=features)
+    y = [0, 0, 1, 1]
+    records = []
+    for name, artifact in (("Logistic Regression", "logistic.joblib"), ("QSVC", "qsvc.joblib")):
+        saved = pipeline(name, 2, 42).fit(train, y)
+        joblib.dump({"pipeline": saved, "features": features,
+                     "observed_range": {features[0]: [22, 27], features[1]: [0, 1]}}, tmp_path / artifact)
+        records.append({
+            "artifact": artifact, "features": features, "model": name,
+            "scenario": "symptoms", "cohort": "matched", "train_count": 4, "test_count": 2,
+            "train_seconds": 1, "inference_seconds": .1,
+            "quantum": {"qubits": 2, "repetitions": 1, "entanglement": "linear"} if name == "QSVC" else None,
+            "metrics": {"accuracy": 1, "confusion_matrix": [[1, 0], [0, 1]]},
+            "importance": [{"feature": features[0], "mean": .2, "std": .1}],
+            "predictions": {"actual": [0, 1]},
+        })
+    path = tmp_path / "report.json"
+    path.write_text(json.dumps({"data": {"records": 4, "classes": {"0": 2, "1": 2}, "sheet": "fixture",
+                  "missing": {}, "duplicate_records": 0, "correlation": {}, "outliers": {}}, "results": records}))
+    with TestClient(app) as test_client:
+        yield test_client, tmp_path
+
+
+def test_health_discovery_and_public_data(client):
+    api, _ = client
+    health = api.get("/api/health").json()
+    assert health == {"status": "ok", "reports": {"benchmark": "available", "learning": "missing",
+                                                  "qamo": "missing", "repeated": "missing"}}
+    models = api.get("/api/models").json()
+    assert {m["id"] for m in models} == {"logistic.joblib", "qsvc.joblib"}
+    assert all(m["available"] and "predictions" not in m for m in models)
+    assert api.get("/api/dataset").json()["records"] == 4
+    assert api.get("/api/research/repeated").status_code == 404
+    assert api.get("/api/models/elsewhere.joblib/features").status_code == 404
+    assert api.get("/api/models/logistic.joblib/explainability").json()["scope"] == "global"
+
+
+def test_predictions_use_saved_models_without_training(client, monkeypatch):
+    from sklearn.pipeline import Pipeline
+
+    def unexpected_fit(*args, **kwargs):
+        pytest.fail("Inference must not refit preprocessing or models")
+
+    monkeypatch.setattr(Pipeline, "fit", unexpected_fit)
+    api, _ = client
+    for name in ("logistic", "qsvc"):
+        prefix = f"/api/models/{name}.joblib"
+        fields = api.get(prefix + "/features").json()
+        assert fields[0]["label"] == "Age (years)"
+        valid = {"inputs": {"Age (yrs)": None, "hair growth(Y/N)": 1}}
+        response = api.post(prefix + "/predict", json=valid)
+        assert response.status_code == 200
+        assert response.json()["imputed_fields"] == ["Age (yrs)"]
+        assert response.json()["experimental_class"] in {"PCOS-positive class", "PCOS-negative class"}
+    circuit = api.get("/api/models/qsvc.joblib/circuit").json()
+    assert circuit["qubits"] == 2 and {"h", "p", "cx"} <= {gate["name"] for gate in circuit["gates"]}
+
+
+@pytest.mark.parametrize("payload", [
+    {"inputs": {"Age (yrs)": -1, "hair growth(Y/N)": 1}},
+    {"inputs": {"Age (yrs)": "26", "hair growth(Y/N)": 1}},
+    {"inputs": {"Age (yrs)": 26, "hair growth(Y/N)": 3}},
+    {"inputs": {"Age (yrs)": None, "hair growth(Y/N)": None}},
+    {"inputs": {"Age (yrs)": 26}},
+    {"inputs": {"Age (yrs)": 26, "hair growth(Y/N)": 0}, "name": "Extra field"},
+])
+def test_invalid_inputs_are_rejected(client, payload):
+    api, _ = client
+    assert api.post("/api/models/logistic.joblib/predict", json=payload).status_code == 422
+
+
+def test_missing_model_and_corrupt_report(client):
+    api, path = client
+    (path / "logistic.joblib").unlink()
+    assert not api.get("/api/models/logistic.joblib").json()["available"]
+    assert api.get("/api/models/logistic.joblib/features").status_code == 404
+    (path / "report.json").write_text("{bad data")
+    assert api.get("/api/models").status_code == 503

@@ -112,3 +112,29 @@ to run independent outer folds in parallel if your laptop has spare cores.
 An existing output directory is rejected. The new report is exploratory and
 the previous reports are kept separately.
 [Protocol and comparisons](docs/qamo-repeated-cv.md)
+
+## Qureva AI web demonstration
+
+Qureva AI is an alternative browser interface for the same saved PCOS research
+artifacts. The existing Streamlit commands still work. This is an educational
+research prototype for fictional examples.
+
+Use Python 3.12 and Node.js 22 or later. Restore the four trusted run folders
+described in [the web demo guide](docs/qureva-web.md). Install the additional
+Python packages and start the API from the project root:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-web.txt
+.\.venv\Scripts\python.exe -m uvicorn pcos.api:app --host 127.0.0.1 --port 8765
+```
+
+In a second PowerShell window at the project root:
+
+```powershell
+cd web
+npm ci
+npm run dev
+```
+
+Open [http://localhost:5173](http://localhost:5173) on the same machine.
+[Architecture, verification, and demonstration steps](docs/qureva-web.md)
