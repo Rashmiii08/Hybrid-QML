@@ -1,23 +1,36 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, ArrowRight, ArrowUpRight, BarChart3, Boxes, BrainCircuit, ChevronRight, ClipboardList, Database, FlaskConical, House, Info, Menu, ScanLine, Workflow, X } from 'lucide-react';
-import { type Dataset, type Model, type Repeated, useApi } from './api';
+import { Activity, ArrowRight, ArrowUpRight, BarChart3, Boxes, BrainCircuit, ChevronRight, ClipboardList, Database, FlaskConical, House, Info, Menu, ScanLine, Settings2, Workflow, X } from 'lucide-react';
+import { type Dataset, type Model, type Repeated, pct, useApi } from './api';
 import { Assessment, AssessmentResult, type SavedResult } from './assessment';
-import { CircuitExplorer, Comparison, Explainability, Research, WorkbookScores } from './research';
-import { ReliabilityAssessment } from "./reliability";
+import { WorkbookScores } from './findings';
+import { AccountPreview, Welcome } from './welcome';
+import { loadPreferences, savePreferences, Settings, type Preferences } from './preferences';
+import { type ClassicalStudy } from './classical';
+
+const Comparison = lazy(() => import('./research').then(module => ({ default: module.Comparison })));
+const CircuitExplorer = lazy(() => import('./research').then(module => ({ default: module.CircuitExplorer })));
+const Explainability = lazy(() => import('./research').then(module => ({ default: module.Explainability })));
+const Research = lazy(() => import('./research').then(module => ({ default: module.Research })));
+const ReliabilityAssessment = lazy(() => import('./reliability').then(module => ({ default: module.ReliabilityAssessment })));
 import { ActionLink, Brand, Loading, Metric, Notice, Title } from './ui';
 import './style.css';
+import './premium.css';
 
 const navigation = [
   ['home', 'Command center', House], ['assessment', 'PCOS assessment', ClipboardList],
   ['results', 'Assessment results', ScanLine], ['reliability', 'Reliability assessment', Activity], ['comparison', 'Model comparison', BarChart3],
   ['circuit', 'Circuit explorer', Workflow], ['explainability', 'Explainable AI', BrainCircuit],
-  ['research', 'Research insights', FlaskConical], ['about', 'About the project', Info],
+  ['research', 'Research insights', FlaskConical], ['about', 'About the project', Info], ['settings', 'Preferences', Settings2],
 ] as const;
 type Page = (typeof navigation)[number][0];
-function currentPage(): Page {
-  const path = location.hash.replace(/^#\/?/, '');
-  return navigation.find(([id]) => id === path)?.[0] ?? 'home';
+function route() {
+  return location.hash.replace(/^#\/?/, '') || 'welcome';
+}
+function pageFor(path: string): Page | 'welcome' | 'login' | 'signup' {
+  const head = path.split('/')[0];
+  if (head === 'login' || head === 'signup') return head;
+  return navigation.find(([id]) => id === head)?.[0] ?? 'welcome';
 }
 
 const capabilities = [
@@ -47,6 +60,12 @@ function HeroDiagram() {
 function Home({ models }: { models: Model[] }) {
   const data = useApi<Dataset>('dataset');
   const repeated = useApi<Repeated>('research/repeated');
+  const classical = useApi<ClassicalStudy>('research/classical');
+  const reliability = useApi<{ models: Record<string, { curve: { target: number; mean: Record<string, number> }[] }> }>('reliability/research');
+  const retained = reliability.data?.models['Full logistic']?.curve.find(row => row.target === .8)?.mean;
+  const symptomModels = classical.data?.scenarios.symptoms.models ?? {};
+  const bestSymptoms = Object.entries(symptomModels).filter(([key]) => key !== 'Inner-selected family')
+    .sort((a, b) => b[1].mean.balanced_accuracy - a[1].mean.balanced_accuracy)[0];
   return <>
     <section className="hero">
       <div className="hero-content">
@@ -75,6 +94,19 @@ function Home({ models }: { models: Model[] }) {
           <span className={'module-icon ' + tone}><Icon size={21} /></span><ArrowUpRight size={16} className="module-arrow" />
           <h3>{title}</h3><p>{copy}</p>
         </a>)}
+      </div>
+    </section>
+    <section className="research-brief">
+      <div className="section-heading"><div><h2>Research milestones</h2><p>Each finding belongs to its own evaluation design.</p></div></div>
+      <div className="module-grid three-up">
+        <article className="panel"><p className="eyebrow">CLASSICAL OPTIMIZATION</p>
+          <h3>Symptom-only models</h3><p>{bestSymptoms ? `${pct(bestSymptoms[1].mean.balanced_accuracy)} mean balanced accuracy for ${bestSymptoms[0]} in nested CV.` : 'Restore the classical optimization report to view its findings.'}</p>
+          <ActionLink to="research/classical">View classical study</ActionLink></article>
+        <article className="panel"><p className="eyebrow">QUANTUM EVALUATION</p>
+          <h3>Matched QSVC</h3><p>Explore statevector results on shared features and records.</p><ActionLink to="comparison">Compare models</ActionLink></article>
+        <article className="panel"><p className="eyebrow">RELIABILITY STUDY</p>
+          <h3>Abstention policy</h3><p>{retained ? `${pct(retained.coverage)} observed coverage for full-symptom logistic regression at its 80% policy target.` : 'Restore the reliability report to view observed coverage.'}</p>
+          <ActionLink to="research/reliability">Explore reliability</ActionLink></article>
       </div>
     </section>
     <section className="section panel">
@@ -117,33 +149,49 @@ function About() {
         Qiskit QSVC uses a ZZ feature map and an exact statevector fidelity kernel with classical SVM optimization.</p>
         <p>QAMO-FS searches a bounded set of feature and circuit recipes using validation performance, sensitivity, stability and resource cost.</p></section>
       <section className="panel"><h2>Dataset and evaluation</h2><p>Symptom-only inputs are evaluated separately from diagnostic-assisted fields like AMH and ultrasound. Imputation, feature selection and scaling fit on training partitions.</p>
-        <p>The full-workbook follow-up uses five paired outer folds. Prior use of the dataset makes the findings exploratory.</p></section>
+        <p>The full-workbook follow-up uses five paired outer folds. Prior use of the dataset makes the findings exploratory.</p>
+        <p><a className="text-link" href="https://www.kaggle.com/datasets/prasoonkottarathil/polycystic-ovary-syndrome-pcos">Kottarathil PCOS dataset <ArrowUpRight size={15} /></a></p></section>
     </div>
     <section className="panel"><h2>Exploratory findings</h2>
       {repeated.loading && <Loading />}
       {repeated.error && <Notice retry={repeated.retry}>{repeated.error}</Notice>}
       {repeated.data && <WorkbookScores data={repeated.data} />}
     </section>
+    <section className="panel"><h2>Reliability and explainability</h2><p>Fit the classifier on one training partition, calibrate on a second, and set thresholds and abstention margins on a third. Evaluate the policy on outer-fold records. Permutation importance describes aggregate performance changes after shuffling an input.</p>
+      <ActionLink to="research/reliability">Review calibration and coverage</ActionLink></section>
     <section className="panel"><h2>What would clinical translation require?</h2><p>An independent cohort, calibration, prospective evaluation and formal clinical review would be needed before any patient-facing use. The study did not measure hardware speedup.</p></section>
   </>;
 }
 
 function App() {
-  const [page, setPage] = useState<Page>(currentPage);
+  const [path, setPath] = useState(route);
+  const page = pageFor(path);
+  const [preferences, setPreferences] = useState(loadPreferences);
+  const updatePreferences = (value: Preferences) => { setPreferences(value); savePreferences(value); };
   const [menu, setMenu] = useState(false);
   const [result, setResult] = useState<SavedResult | null>(null);
-  const models = useApi<Model[]>('models');
+  const models = useApi<Model[]>(['home', 'assessment', 'explainability', 'circuit', 'research'].includes(page) ? 'models' : null);
   useEffect(() => {
-    const change = () => { setPage(currentPage()); setMenu(false); window.scrollTo(0, 0); };
+    document.documentElement.dataset.density = preferences.compact ? 'compact' : 'comfortable';
+    document.documentElement.dataset.motion = preferences.reduced ? 'reduced' : 'system';
+  }, [preferences]);
+  useEffect(() => {
+    const change = () => { setPath(route()); setMenu(false); window.scrollTo(0, 0); };
     window.addEventListener('hashchange', change);
     return () => window.removeEventListener('hashchange', change);
   }, []);
   useEffect(() => {
     if (!menu) return;
-    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenu(false); };
+    document.getElementById('close-navigation')?.focus();
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setMenu(false); document.getElementById('open-navigation')?.focus(); }
+    };
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
   }, [menu]);
+  if (page === 'welcome') return <Welcome />;
+  if (page === 'login' || page === 'signup') return <AccountPreview key={page} signup={page === 'signup'} />;
+  const initialTab = ({ classical: 'Classical optimization', reliability: 'Reliability' } as Record<string, string>)[path.split('/')[1]];
   const activeName = navigation.find(([id]) => id === page)?.[1];
   const modelList = models.data ?? [];
   const sidebar = (items: typeof navigation[number][]) => items.map(([id, label, Icon]) =>
@@ -155,7 +203,7 @@ function App() {
     <a href="#main-content" className="skip-link" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to content</a>
     {menu && <button aria-label="Close navigation backdrop" className="scrim" onClick={() => setMenu(false)} />}
     <aside className={'sidebar ' + (menu ? 'menu-open' : '')} id="sidebar">
-      <div className="sidebar-head"><Brand /><button type="button" className="icon-button close-menu" aria-label="Close navigation" onClick={() => setMenu(false)}><X size={20} /></button></div>
+      <div className="sidebar-head"><Brand /><button type="button" id="close-navigation" className="icon-button close-menu" aria-label="Close navigation" onClick={() => setMenu(false)}><X size={20} /></button></div>
       <nav aria-label="Main navigation">
         <p>Workspace</p>{sidebar(navigation.slice(0, 4))}
         <p>Research</p>{sidebar(navigation.slice(4))}
@@ -166,13 +214,15 @@ function App() {
     <div className="workspace">
       <header className="topbar">
         <div className="breadcrumb">
-          <button className="icon-button menu-toggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded={menu} onClick={() => setMenu(true)}><Menu size={22} /></button>
+          <button id="open-navigation" className="icon-button menu-toggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded={menu} onClick={() => setMenu(true)}><Menu size={22} /></button>
           <span className="breadcrumb-root">PCOS research</span><ChevronRight size={14} /><strong>{activeName}</strong>
         </div>
         <div className="top-status"><span />Research only</div>
       </header>
       <main className="content" id="main-content" tabIndex={-1}>
         {showModelStatus && models.error && <Notice retry={models.retry}>{models.error}</Notice>}
+        <Suspense fallback={<Loading />}>
+        {page === 'settings' && <Settings value={preferences} update={updatePreferences} />}
         {page === 'home' && <Home models={modelList} />}
         {page === 'assessment' && (models.loading ? <Loading /> :
           <Assessment models={modelList} onResult={value => { setResult(value); location.hash = 'results'; }} />)}
@@ -181,8 +231,9 @@ function App() {
         {page === 'comparison' && <Comparison />}
         {page === 'circuit' && <CircuitExplorer models={modelList} />}
         {page === 'explainability' && <Explainability models={modelList} />}
-        {page === 'research' && <Research models={modelList} />}
+        {page === 'research' && <Research key={path} initialTab={initialTab} models={modelList} />}
         {page === 'about' && <About />}
+        </Suspense>
         <footer className="content-footer"><strong>Qureva AI</strong><span>Hybrid Quantum-Classical Intelligence for PCOS Research</span></footer>
       </main>
     </div>

@@ -4,7 +4,7 @@ import type { Model } from '../src/api';
 test('renders the saved findings and supports mobile navigation', async ({ page }) => {
   for (const width of [390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto('/');
+    await page.goto('/#home');
     await expect(page.getByRole('heading', { name: /Explore PCOS patterns/ })).toBeVisible();
     await expect(page.getByText('81.69%', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -78,7 +78,7 @@ test('missing optional report keeps the command center usable', async ({ page })
   await page.route('**/api/research/repeated', route => route.fulfill({
     status: 404, json: { detail: 'Saved repeated report is missing.' },
   }));
-  await page.goto('/');
+  await page.goto('/#home');
   await expect(page.getByText('Saved repeated report is missing.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Start Assessment' })).toBeVisible();
 });

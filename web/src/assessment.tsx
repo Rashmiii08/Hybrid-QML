@@ -62,7 +62,7 @@ export function Assessment({ models, onResult }: { models: Model[]; onResult: (r
             {fields.loading && <Loading />}
             {fields.error && <Notice retry={fields.retry}>{fields.error}</Notice>}
             {fields.data && <>
-              <div className="step-heading"><h2>{steps[step]}</h2><p>Unknown fields use the model’s saved imputation.</p></div>
+              <div className="step-heading"><p className="eyebrow">STEP {step + 1} OF {steps.length}</p><h2>{steps[step]}</h2><p>Unknown fields use the model’s saved imputation.</p></div>
               {step <= 1 && <div className="form-grid">
                 {!current.length && <p>This model has no inputs in this step. Continue to the next step.</p>}
                 {current.map(f => <label className="field" key={f.name}><span>{f.label}</span>
@@ -116,7 +116,7 @@ export function AssessmentResult({ result }: { result: SavedResult | null }) {
       <Metric key={key} label={metrics[key]} value={key === 'f1' ? result.model.metrics[key].toFixed(3) : pct(result.model.metrics[key])} />)}</div>
     <p className="muted">Held-out results for this experiment, based on {result.model.test_count} records.</p>
     <div className="two-columns">
-      <section className="panel"><h2>Fictional inputs</h2><dl className="review-list">{result.fields.map(f => <div key={f.name}><dt>{f.label}</dt>
+      <section className="panel" id="fictional-review" tabIndex={-1}><h2>Fictional inputs</h2><dl className="review-list">{result.fields.map(f => <div key={f.name}><dt>{f.label}</dt>
         <dd>{display(f, result.values[f.name])}</dd></div>)}</dl></section>
       <section className="panel"><h2>Model-wide influential features</h2>
         {explanation.loading && <Loading />}
@@ -125,6 +125,11 @@ export function AssessmentResult({ result }: { result: SavedResult | null }) {
         <p>Permutation importance measures which features mattered across evaluation records. It does not explain this individual output.</p>
       </section>
     </div>
-    <a className="button secondary" href="#assessment"><ArrowLeft size={16} /> Return to assessment</a>
+    <div className="hero-actions results-actions">
+      <a className="button secondary" href="#assessment"><ArrowLeft size={16} /> Return to assessment</a>
+      <button className="button secondary" onClick={() => document.getElementById('fictional-review')?.focus()}>Review fictional inputs</button>
+      <a className="button secondary" href="#comparison">Compare with QSVC</a>
+      <a className="button secondary" href="#about">Research methodology</a>
+    </div>
   </>;
 }

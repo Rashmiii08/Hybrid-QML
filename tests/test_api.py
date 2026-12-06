@@ -97,3 +97,27 @@ def test_missing_model_and_corrupt_report(client):
     assert api.get("/api/models/logistic.joblib/features").status_code == 404
     (path / "report.json").write_text("{bad data")
     assert api.get("/api/models").status_code == 503
+
+
+def test_classical_optimization_endpoint_returns_aggregates_only(client, tmp_path, monkeypatch):
+    api, _ = client
+    monkeypatch.setenv("PCOS_CLASSICAL_STUDY_DIR", str(tmp_path / "missing"))
+    assert api.get("/api/research/classical").status_code == 404
+    path = tmp_path / "classical"
+    path.mkdir()
+    monkeypatch.setenv("PCOS_CLASSICAL_STUDY_DIR", str(path))
+    details = {
+        "models": {"RBF SVM": {"mean": {"accuracy": .8}, "sd": {"accuracy": .02},
+                               "confusion_matrix": [[30, 2], [4, 12]],
+                               "mean_train_seconds": .1, "mean_prediction_seconds": .01}},
+        "permutation_importance": {"Age (yrs)": .01},
+    }
+    (path / "report.json").write_text(json.dumps({
+        "schema": "pcos-classical-study-v1", "audit": {"records": 48}, "outer_folds": 5,
+        "summary": {"symptoms": details, "diagnostic_assisted": details},
+        "folds": [{"test_hash": "fixture"}], "recommendations": {"artifact": "private.joblib"},
+    }))
+    response = api.get("/api/research/classical")
+    assert response.status_code == 200
+    assert response.json()["scenarios"]["symptoms"]["models"]["RBF SVM"]["mean"]["accuracy"] == .8
+    assert "folds" not in response.json() and "recommendations" not in response.json()

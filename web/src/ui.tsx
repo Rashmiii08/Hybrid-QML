@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { Activity, AlertCircle, ArrowUpRight, LoaderCircle } from 'lucide-react';
-import { ResponsiveContainer } from 'recharts';
 import type { Model } from './api';
 import { modelName } from './api';
 
@@ -17,12 +16,6 @@ export function Loading() {
   return <p className="loading" role="status"><LoaderCircle size={17} /> Loading saved research data…</p>;
 }
 
-export function Chart({ children, label }: { children: React.ReactElement; label: string }) {
-  return <div className="chart" role="img" aria-label={label}><ResponsiveContainer width="100%" height={245}>
-    {children}
-  </ResponsiveContainer></div>;
-}
-
 export function Metric({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
   return <div className="metric"><span>{label}</span><strong>{value}</strong>{sub && <small>{sub}</small>}</div>;
 }
@@ -36,7 +29,7 @@ export function ModelSelect({ models, value, onChange, label = 'Saved model' }: 
 }
 
 export function Brand() {
-  return <a className="brand" href="#home"><span className="brand-mark"><Activity size={22} /></span><span>Qureva <b>AI</b></span></a>;
+  return <a className="brand" href="#welcome"><span className="brand-mark"><Activity size={22} /></span><span>Qureva <b>AI</b></span></a>;
 }
 
 export function ActionLink({ to, children }: { to: string; children: ReactNode }) {

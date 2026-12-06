@@ -4,7 +4,11 @@ import {
 } from 'recharts';
 import { type Circuit, type Dataset, type Importance, type Model, type Pair, type Qamo, type Repeated, mean, metrics, pct, scenarioName, useApi } from './api';
 import { ReliabilityResearch } from "./reliability";
-import { Chart, Loading, Metric, ModelSelect, Notice, Title } from './ui';
+import { Chart } from "./chart";
+import { Loading, Metric, ModelSelect, Notice, Title } from './ui';
+
+import { WorkbookScores, fullWorkbookMethods } from "./findings";
+import { ClassicalOptimization } from "./classical";
 
 const TEAL = '#087f76';
 const PURPLE = '#7150c5';
@@ -116,7 +120,7 @@ export function CircuitExplorer({ models }: { models: Model[] }) {
       </>}
     </section>
     <div className="two-columns">
-      <section className="panel"><h2>From features to states</h2><p>Saved preprocessing scales the selected values before the ZZ map encodes them. One input corresponds to one qubit in these experiments.</p></section>
+      <section className="panel"><h2>From features to states</h2><p>Saved preprocessing scales the selected values before the ZZ map encodes them as phases. One input corresponds to one qubit, a simulated unit of quantum information. Entangling operations let the map represent interactions between inputs.</p></section>
       <section className="panel"><h2>From states to predictions</h2><p>Squared state overlap measures similarity. The classical SVM uses those similarities to separate classes. The circuit is simulated locally, and switching views does not train a model.</p></section>
     </div>
   </>;
@@ -125,12 +129,18 @@ export function CircuitExplorer({ models }: { models: Model[] }) {
 export function Explainability({ models }: { models: Model[] }) {
   const [chosen, setChosen] = useState('');
   const id = chosen || models[0]?.id;
+  const selectedModel = models.find(model => model.id === id);
   const importance = useApi<{ importance: Importance[] }>(id ? 'models/' + encodeURIComponent(id) + '/explainability' : null);
   const values = [...(importance.data?.importance ?? [])].sort((a, b) => b.mean - a.mean).slice(0, 12);
   return <>
     <Title title="Explainable AI" description="Understand which inputs mattered across the selected model’s evaluation records." />
     <section className="panel">
       {id ? <ModelSelect models={models} value={id} onChange={setChosen} /> : <Notice>Restore the saved benchmark report to view explanations.</Notice>}
+      {selectedModel && <details className="feature-details">
+        <summary>{selectedModel.features.length} selected input fields</summary>
+        <p className="muted">These are the fields used by this saved experiment. Names follow the workbook schema.</p>
+        <ul className="simple-list">{selectedModel.features.map(feature => <li key={feature}>{feature}</li>)}</ul>
+      </details>}
       {importance.loading && <Loading />}
       {importance.error && <Notice retry={importance.retry}>{importance.error}</Notice>}
       {values.length > 0 && <>
@@ -201,23 +211,6 @@ function DatasetPanel() {
   </>;
 }
 
-export const fullWorkbookMethods = [
-  { label: 'Original adaptive QAMO-FS', match: 'Original adaptive QAMO-FS' },
-  { label: 'Repeated-inner QAMO-FS', match: 'Repeated-inner adaptive QAMO-FS' },
-  { label: 'Four-feature ANOVA QSVC', match: 'Repeated-inner ANOVA QSVC', budget: 4 },
-];
-
-export function WorkbookScores({ data }: { data: Repeated }) {
-  const diff = mean(data.folds.map(f => f.difference)) * 100;
-  return <>
-    <div className="metrics-grid three">
-      {fullWorkbookMethods.map(m => <Metric key={m.label} label={m.label} value={pct(mean(data.folds.flatMap(f => f.results
-        .filter(r => r.method === m.match && (!m.budget || m.budget === r.budget)).map(r => r.metrics.balanced_accuracy))))} />)}
-    </div>
-    <p className="muted">Mean balanced accuracy across five shared outer folds. Repeated inner validation changed the mean by <strong>{diff >= 0 ? '+' : ''}{diff.toFixed(2)} percentage points</strong>. The workbook has informed earlier studies, so these results are exploratory.</p>
-  </>;
-}
-
 function QamoPanel({ data }: { data: Qamo }) {
   const [fold, setFold] = useState(data.frontiers[0].fold);
   const [budget, setBudget] = useState(4);
@@ -247,9 +240,11 @@ function QamoPanel({ data }: { data: Qamo }) {
   </>;
 }
 
-const tabs = ['Dataset overview', 'Classical ML', 'Quantum ML', 'Feature selection', 'QAMO-FS analysis', 'Computational efficiency', 'Reliability', 'Limitations'] as const;
-export function Research({ models }: { models: Model[] }) {
-  const [tab, setTab] = useState<(typeof tabs)[number]>('Dataset overview');
+const tabs = ['Dataset overview', 'Classical ML', 'Classical optimization', 'Quantum ML', 'Feature selection', 'QAMO-FS analysis', 'Computational efficiency', 'Reliability', 'Limitations'] as const;
+export function Research({ models, initialTab }: { models: Model[]; initialTab?: string }) {
+  const [tab, setTab] = useState<(typeof tabs)[number]>(
+    tabs.find(name => name === initialTab) ?? 'Dataset overview',
+  );
   const qamo = useApi<Qamo>(tab === 'Feature selection' ? 'research/qamo' : null);
   const repeated = useApi<Repeated>(tab === 'QAMO-FS analysis' || tab === 'Computational efficiency' ? 'research/repeated' : null);
   return <>
@@ -260,6 +255,7 @@ export function Research({ models }: { models: Model[] }) {
     <section className="panel"><h2>{tab}</h2>
       {tab === 'Reliability' && <ReliabilityResearch />}
       {tab === 'Dataset overview' && <DatasetPanel />}
+      {tab === 'Classical optimization' && <ClassicalOptimization />}
       {tab === 'Classical ML' && <Benchmarks models={models} quantum={false} />}
       {tab === 'Quantum ML' && <Benchmarks models={models} quantum />}
       {tab === 'Feature selection' && (qamo.loading ? <Loading /> : qamo.data ?

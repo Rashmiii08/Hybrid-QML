@@ -21,6 +21,7 @@ RUNS = {
     "learning": ("PCOS_STUDY_DIR", "runs/pcos_qsvc_study", "pcos-qsvc-study-v1"),
     "qamo": ("PCOS_QAMO_DIR", "runs/pcos_qamo_fs", "pcos-qamo-v1"),
     "repeated": ("PCOS_QAMO_REPEATED_DIR", "runs/pcos_qamo_repeated_cv", "pcos-qamo-repeated-v1"),
+    "classical": ("PCOS_CLASSICAL_STUDY_DIR", "runs/pcos_classical_study", "pcos-classical-study-v1"),
     "reliability": ("PCOS_RELIABILITY_STUDY_DIR", "runs/pcos_reliability_study", "pcos-reliability-v1"),
 }
 LABELS = {
@@ -102,7 +103,7 @@ def report(name):
         raise HTTPException(503, f"Saved {name} report has an incompatible format.")
     required = {
         "benchmark": ("data", "results"), "repeated": ("folds",),
-        "reliability": ("summary", "folds"),
+        "reliability": ("summary", "folds"), "classical": ("summary", "audit", "outer_folds"),
     }.get(name, ("results",))
     if any(key not in data for key in required):
         raise HTTPException(503, f"Saved {name} report is incomplete.")
@@ -178,6 +179,8 @@ async def invalid_request(request, exc):
 def health():
     states = {}
     for name in RUNS:
+        if name == "classical":
+            continue
         try:
             report(name)
             states[name] = "available"
@@ -283,6 +286,29 @@ def research_result(row):
         "method", "model", "budget", "qubits", "features", "circuit", "kernel_seconds",
         "train_seconds", "inference_seconds",
     )} | {"metrics": metrics_of(row)}
+
+
+@app.get("/api/research/classical")
+def classical_optimization():
+    """Expose study-level summaries without fold hashes, artifacts or individual data."""
+    data = study_report("classical")
+    try:
+        return {
+            "records": data["audit"]["records"], "outer_folds": data["outer_folds"],
+            "exploratory": True, "scenarios": {
+                name: {
+                    "models": {
+                        family: {key: item[key] for key in (
+                            "mean", "sd", "confusion_matrix", "mean_train_seconds",
+                            "mean_prediction_seconds",
+                        )} for family, item in data["summary"][name]["models"].items()
+                    },
+                    "permutation_importance": data["summary"][name]["permutation_importance"],
+                } for name in ("symptoms", "diagnostic_assisted")
+            },
+        }
+    except (KeyError, TypeError):
+        raise HTTPException(503, "The saved classical optimization report is incomplete.")
 
 
 @app.get("/api/research/{study}")
@@ -396,7 +422,7 @@ class ReliabilityDecision(BaseModel):
 def reliability_examples():
     manifest, _ = verified_reliability()
     return {
-        "fold": manifest["fold"], "target_coverage": manifest["target_coverage"],
+        "fold": manifest["fold"], "target_coverage": manifest["target_coverage"], "policy_version": manifest["schema"],
         "examples": [
             {"id": example["id"], "fields": [
                 {"label": LABELS.get(name, name.replace("(Y/N)", "").strip()),

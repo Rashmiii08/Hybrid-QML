@@ -122,3 +122,52 @@ live reliability decisions and keeps the original assessment available.
 Set `PCOS_RELIABILITY_STUDY_DIR` and `PCOS_RELIABILITY_BUNDLE_DIR` to use
 other trusted local paths. This analysis has no independent validation
 or clinical diagnostic role. [Reliability study](reliability-study.md)
+
+## Premium guest workspace
+
+The root route opens the welcome page. **Explore Qureva AI** opens the command
+center and **View Research** opens the research views. Sign-in and sign-up
+are previews with disabled fields. Guest mode provides the same research
+features without credentials. The preferences page stores only compact
+layout and reduced-motion choices in the browser.
+
+The React design is shared across `web/src/style.css`, `web/src/premium.css`,
+and `web/src/ui.tsx`. Welcome and account views live in `welcome.tsx`.
+Display preferences live in `preferences.tsx`. Research charts load on
+demand. The welcome illustration is decorative and does not depict data
+or a patient's case.
+
+The research dashboard's **Classical optimization** tab uses the optional
+`runs/pcos_classical_study/report.json`. The additive endpoint
+`GET /api/research/classical` returns only model metrics, aggregate feature
+importance, confusion matrices, and timing summaries. It excludes row
+hashes, recommendations and model artifacts. If the report is missing,
+the tab explains how to restore it. The reliability example catalog also
+includes its existing policy schema as an optional display field.
+
+### Exact Windows commands
+
+Run these commands from the checkout root with Python 3.12 and Node.js 22+
+installed. Restore the trusted run folders listed above before the full demo.
+
+```powershell
+git fetch origin
+git switch feature/qureva-premium-ui
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-web.txt
+.\.venv\Scripts\python.exe -m uvicorn pcos.api:app --host 127.0.0.1 --port 8765
+```
+
+In another PowerShell window from the checkout root:
+
+```powershell
+cd web
+npm ci
+npm run dev
+```
+
+Open [http://localhost:5173](http://localhost:5173). For the review build use
+`npm run build` and `npm run preview` while the API stays running. Run
+`npm run test:e2e` with the complete trusted artifact set and both servers
+running. To use the Streamlit fallback from the repository root, run
+` .\.venv\Scripts\python.exe -m streamlit run app.py `.

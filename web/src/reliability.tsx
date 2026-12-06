@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { FlaskConical } from 'lucide-react';
 import { CartesianGrid, Legend, ReferenceLine, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from 'recharts';
 import { pct, request, useApi } from './api';
-import { ActionLink, Chart, Loading, Metric, Notice, Title } from './ui';
+import { Chart } from "./chart";
+import { ActionLink, Loading, Metric, Notice, Title } from './ui';
 
 type Scores = Record<string, number | null>;
 type Summary = { mean: Scores; sd: Scores; confusion_matrix: number[][] };
@@ -58,6 +59,7 @@ export function ReliabilityResearch() {
     <h3>Retained cases · tuned threshold and abstention</h3>
     <PerformanceCards scores={retained.mean} />
     <p className="muted">{proportion(target)} was the policy-set target. Observed outer-fold coverage can differ. Retained scores exclude abstentions and may describe different cases across models.</p>
+    <p className="muted">At this operating point, sensitivity was {percent(retained.mean.sensitivity)} and specificity was {percent(retained.mean.specificity)}.</p>
     <h3>Risk–coverage comparison</h3>
     <Chart label="Observed coverage versus retained classification error"><ScatterChart margin={{ right: 18 }}>
       <CartesianGrid stroke="#dbe5eb" />
@@ -83,7 +85,7 @@ export function ReliabilityResearch() {
 }
 
 type Examples = {
-  fold: number; target_coverage: number;
+  fold: number; target_coverage: number; policy_version?: string;
   examples: { id: string; fields: { label: string; value: number | string | null }[] }[];
 };
 type Decision = { state: 'positive' | 'negative' | 'abstained' };
@@ -110,13 +112,19 @@ export function ReliabilityAssessment() {
 
   return <>
     <Title title="Reliability assessment" description="Run a verified classical model and abstention policy on a fixed fictional example." />
-    <Notice>Research demonstration only. The outputs do not confirm or rule out PCOS.</Notice>
+    <section className="panel reliability-intro">
+      <p className="eyebrow">SELECTIVE CLASSIFICATION</p>
+      <h2>Sometimes the model declines to classify.</h2>
+      <p>Abstention means the score fell inside a saved uncertainty margin. The model returns no class for that example. Research demonstration only. The output cannot confirm or rule out PCOS.</p>
+      <ActionLink to="research/reliability">Explore the aggregate study</ActionLink>
+    </section>
     <section className="panel">
       {catalog.loading && <Loading />}
       {catalog.error && <Notice retry={catalog.retry}>{catalog.error}</Notice>}
       {catalog.data && example && <>
         <h2>Fictional profile</h2>
         <p>Full-symptom logistic regression from study fold {catalog.data.fold}. The policy targeted {proportion(catalog.data.target_coverage)} coverage on its policy-fitting partition.</p>
+        {catalog.data.policy_version && <p className="policy-meta">Policy <code>{catalog.data.policy_version}</code></p>}
         <label className="field"><span>Example</span><select aria-label="Example" disabled={busy} value={selected}
           onChange={e => { setSelected(e.target.value); setResult(null); setError(''); }}>
           {catalog.data.examples.map(item => <option key={item.id} value={item.id}>
