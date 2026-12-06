@@ -1,4 +1,4 @@
-import { ArrowRight, Atom, ClipboardCheck, FlaskConical, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Atom, ClipboardCheck, FlaskConical, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { Brand } from './ui';
 
 export function Welcome() {
@@ -48,12 +48,12 @@ export function AccountPreview({ signup }: { signup: boolean }) {
     <main id="main-content" tabIndex={-1} className="account-layout">
       <section className="account-intro"><div>
         <p className="eyebrow">QUREVA AI · ACCOUNT PREVIEW</p>
-        <h1>{signup ? 'A workspace for future studies.' : 'Welcome to Qureva AI.'}</h1>
+        <h1>{signup ? 'Account creation preview' : 'Guest access to'} {!signup && <em>Qureva AI.</em>}</h1>
         <p>A future account could save workspace preferences. Today, all research views and fictional assessments are available in guest mode.</p>
       </div></section>
       <section className="panel account-card">
         <h2>{signup ? 'Sign up preview' : 'Sign in preview'}</h2>
-        <p id="account-limit">Accounts are unavailable in this research build. These fields are read-only. Do not enter a real password.</p>
+        <div className="account-notice" id="account-limit"><LockKeyhole size={18} /><p>Accounts are unavailable in this research build. These fields are disabled. Use guest access to explore the demo.</p></div>
         <fieldset disabled aria-describedby="account-limit">
           {signup && <label className="field"><span>Name</span><input placeholder="Unavailable in this build" /></label>}
           <label className="field"><span>Email</span><input type="email" placeholder="Unavailable in this build" /></label>

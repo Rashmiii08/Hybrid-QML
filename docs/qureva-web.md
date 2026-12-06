@@ -171,3 +171,42 @@ Open [http://localhost:5173](http://localhost:5173). For the review build use
 `npm run test:e2e` with the complete trusted artifact set and both servers
 running. To use the Streamlit fallback from the repository root, run
 ` .\.venv\Scripts\python.exe -m streamlit run app.py `.
+
+## Final UI review branch
+
+`review/qureva-ui-polish` starts from the delivered premium UI commit
+`81a3eae`. The review adjusts React and CSS only. The API, verified
+reliability export, workbook, saved models, and evaluation reports are unchanged.
+
+- Results place actions before the detailed evidence. Returning to the
+  assessment restores the previous fictional inputs in memory. Starting
+  another example opens a fresh assessment.
+- The reliability decision appears directly under its Run control. The
+  fictional inputs can be expanded, and full-coverage metrics and retained
+  metrics have separate panels.
+- The mobile drawer confines keyboard focus while open. Escape returns
+  focus to the menu button. Assessment navigation focuses the new step,
+  and circuit gates can be inspected by keyboard.
+
+On Windows, from the repository root with the verified local run folders
+and the previously installed dependencies:
+
+```powershell
+git fetch origin
+git switch review/qureva-ui-polish
+.\.venv\Scripts\python.exe -m uvicorn pcos.api:app --host 127.0.0.1 --port 8765
+```
+
+From a second PowerShell window at the repository root:
+
+```powershell
+cd web
+npm ci
+npm run dev
+```
+
+Open [http://localhost:5173](http://localhost:5173). For a production review,
+run `npm run build` and `npm run preview` instead of the dev command. The
+browser tests use Chromium and cover keyboard and scripted touchscreen-width
+flows. A comprehensive assistive-technology or cross-browser audit remains
+outside this review.

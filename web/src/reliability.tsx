@@ -51,16 +51,20 @@ export function ReliabilityResearch() {
         {model.curve.filter(row => row.target < 1).map(row => <option key={row.target} value={row.target}>{proportion(row.target)}</option>)}
       </select></label>
     </div>
-    <h3>Full coverage · calibrated default threshold</h3>
+    <div className="evaluation-grid">
+    <section className="evaluation-card"><h3>Full coverage · calibrated default</h3>
     <PerformanceCards scores={model.calibrated_default.mean} />
     <p className="muted">Native Brier score {decimal(baseline)} · after calibration {decimal(model.calibrated_default.mean.brier)}.
       Lower Brier loss means better probability estimates on average. A missing native score means no native probability was evaluated.</p>
     {fullPolicy && <p className="muted">At the tuned threshold with full coverage, balanced accuracy was {percent(fullPolicy.balanced_accuracy)}.</p>}
-    <h3>Retained cases · tuned threshold and abstention</h3>
+    </section>
+    <section className="evaluation-card retained-card"><h3>Retained cases · tuned abstention</h3>
     <PerformanceCards scores={retained.mean} />
     <p className="muted">{proportion(target)} was the policy-set target. Observed outer-fold coverage can differ. Retained scores exclude abstentions and may describe different cases across models.</p>
     <p className="muted">At this operating point, sensitivity was {percent(retained.mean.sensitivity)} and specificity was {percent(retained.mean.specificity)}.</p>
-    <h3>Risk–coverage comparison</h3>
+    </section>
+    </div>
+    <section className="study-chart"><h3>Risk–coverage comparison</h3>
     <Chart label="Observed coverage versus retained classification error"><ScatterChart margin={{ right: 18 }}>
       <CartesianGrid stroke="#dbe5eb" />
       <XAxis type="number" dataKey="coverage" name="Coverage" domain={[.5, 1]} tickFormatter={proportion} />
@@ -70,7 +74,8 @@ export function ReliabilityResearch() {
         <Scatter key={key} name={key} data={study.data!.models[key].curve.map(row => row.mean)}
           fill={colors[index]} line isAnimationActive={false} />)}
     </ScatterChart></Chart>
-    <h3>Full-logistic calibration</h3>
+    </section>
+    <section className="study-chart"><h3>Full-logistic calibration</h3>
     <Chart label="Model probability versus recorded positive fraction"><ScatterChart margin={{ right: 18 }}>
       <CartesianGrid stroke="#dbe5eb" />
       <XAxis type="number" dataKey="probability" name="Mean probability" domain={[0, 1]} tickFormatter={proportion} />
@@ -80,7 +85,8 @@ export function ReliabilityResearch() {
       {Object.entries(study.data.calibration).map(([key, rows], index) =>
         <Scatter key={key} name={key} data={rows} fill={colors[index]} line isAnimationActive={false} />)}
     </ScatterChart></Chart>
-    <p className="muted">These are pooled bins of outer predictions, not risk estimates for one person. The study did not establish clinical reliability or quantum superiority.</p>
+    <p className="muted">These are pooled bins from outer predictions. The study did not establish clinical reliability or quantum superiority.</p>
+    </section>
   </>;
 }
 
@@ -131,22 +137,28 @@ export function ReliabilityAssessment() {
             {item.id === 'classification' ? 'Classification example' : 'Abstention example'}
           </option>)}
         </select></label>
-        <dl className="review-list">{example.fields.map(field => <div key={field.label}>
-          <dt>{field.label}</dt><dd>{field.value ?? 'Unknown'}</dd>
-        </div>)}</dl>
-        <p className="muted">Omitted fields are unknown and use the pipeline’s saved preprocessing.</p>
-        <button type="button" className="button primary" disabled={busy} onClick={assess}>
-          <FlaskConical size={16} /> {busy ? 'Running saved policy…' : 'Run reliability assessment'}
-        </button>
-        {error && <Notice>{error}</Notice>}
+        <div className="reliability-controls">
+          <button type="button" className="button primary" disabled={busy} onClick={assess}>
+            <FlaskConical size={16} /> {busy ? 'Running saved policy…' : 'Run reliability assessment'}
+          </button>
+          {error && <Notice>{error}</Notice>}
+        </div>
+        {result && <div className={'result-banner reliability-decision' + (result.state === 'abstained' ? ' abstained' : '')} role="status">
+          <FlaskConical size={22} /><div><h2>{result.state === 'abstained' ? 'Abstained · no class assigned'
+            : result.state === 'positive' ? 'Experimental PCOS-positive class' : 'Experimental PCOS-negative class'}</h2>
+            <p>{result.state === 'abstained' ? 'The model score was inside the saved uncertainty margin.' :
+              'The model score was outside the saved uncertainty margin.'}</p>
+          </div>
+        </div>}
+        <details className="feature-details">
+          <summary>View fictional input values</summary>
+          <dl className="review-list">{example.fields.map(field => <div key={field.label}>
+            <dt>{field.label}</dt><dd>{field.value ?? 'Unknown'}</dd>
+          </div>)}</dl>
+          <p className="muted">Omitted fields are unknown and use the pipeline’s saved preprocessing.</p>
+        </details>
       </>}
     </section>
-    {result && <section className="panel result-banner" role="status">
-      <FlaskConical size={24} /><div><h2>{result.state === 'abstained' ? 'Abstained · no class assigned'
-        : result.state === 'positive' ? 'Experimental PCOS-positive class' : 'Experimental PCOS-negative class'}</h2>
-      <p>{result.state === 'abstained' ? 'The model score fell within the saved uncertainty margin.' :
-        'The model score was outside the saved uncertainty margin.'}</p></div>
-    </section>}
     <ActionLink to="assessment">Original assessment</ActionLink>
   </>;
 }

@@ -86,17 +86,18 @@ export function CircuitExplorer({ models }: { models: Model[] }) {
     <section className="panel">
       <div className="filters">
         <label className="field"><span>Circuit source</span><select value={id} onChange={e => setId(e.target.value)}>
-          <option value="">Recorded QAMO-FS configurations</option>
+          <option value="">QAMO-FS study</option>
           {quantum.map(m => <option value={m.id} key={m.id}>{scenarioName[m.scenario]} · {m.qubits} qubits · {m.cohort}</option>)}
         </select></label>
         {!id && <label className="field"><span>Feature budget</span><select value={budget} onChange={e => setBudget(Number(e.target.value))}>
-          {[2, 3, 4].map(n => <option value={n} key={n}>{n} features / qubits</option>)}</select></label>}
+          {[2, 3, 4].map(n => <option value={n} key={n}>{n} qubits</option>)}</select></label>}
       </div>
       {circuit.loading && <Loading />}
       {circuit.error && <Notice retry={circuit.retry}>{circuit.error}</Notice>}
       {circuit.data && <>
         <p className="muted">{circuit.data.qubits} qubits · depth {circuit.data.depth} · ZZ · {circuit.data.configuration.repetitions} repetitions · {circuit.data.configuration.entanglement} entanglement</p>
-        <div className="circuit-scroll" aria-label="Qiskit circuit diagram">
+        <p className="circuit-instructions">{id ? 'Loaded from a saved model bundle.' : 'Reconstructed from the recorded study configuration.'} Scroll inside the diagram and select a gate to inspect it.</p>
+        <div className="circuit-scroll" role="region" tabIndex={0} aria-label="Qiskit circuit diagram">
           <div className="circuit" style={{ gridTemplateColumns: `52px repeat(${layers.size}, 56px)`, gridTemplateRows: `repeat(${circuit.data.qubits}, 55px)` }}>
             {circuit.data.features.map((feature, i) => <div className="circuit-wire" key={feature} style={{ gridRow: i + 1, gridColumn: '1 / -1' }} title={feature}>q{i}</div>)}
             {[...layers].flatMap(([column, entries]) => entries.map(({ index, gate: item }) =>
@@ -113,7 +114,7 @@ export function CircuitExplorer({ models }: { models: Model[] }) {
           </div>
         </div>
         <ul className="wire-legend">{circuit.data.features.map((feature, i) => <li key={feature}><code>q{i}</code> {feature}</li>)}</ul>
-        {selected && <div className="gate-detail"><strong>{selected.name.toUpperCase()}</strong> · {selected.wires.map(w => 'q' + w).join(', ')}
+        {selected && <div className="gate-detail" aria-live="polite"><strong>{selected.name.toUpperCase()}</strong> · {selected.wires.map(w => 'q' + w).join(', ')}
           <p>{({ h: 'Creates a superposition from the initial basis state.', p: 'Adds an input-dependent phase that encodes one feature or a pair of features.', cx: 'Applies a controlled operation between two qubits. The dot marks the control and ⊕ marks the target.' } as Record<string, string>)[selected.name] ?? 'Operation from the saved feature map.'}</p>
           {selected.parameters.length > 0 && <code>{selected.parameters.join(', ')}</code>}
         </div>}
@@ -249,7 +250,7 @@ export function Research({ models, initialTab }: { models: Model[]; initialTab?:
   const repeated = useApi<Repeated>(tab === 'QAMO-FS analysis' || tab === 'Computational efficiency' ? 'research/repeated' : null);
   return <>
     <Title title="Research & model insights" description="Review dataset evidence, saved results, and the limits of each experiment." />
-    <div className="tabs" aria-label="Research views">
+    <div className="tabs" role="group" aria-label="Research views">
       {tabs.map(name => <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}
     </div>
     <section className="panel"><h2>{tab}</h2>

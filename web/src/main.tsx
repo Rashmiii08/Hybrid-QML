@@ -16,6 +16,7 @@ const ReliabilityAssessment = lazy(() => import('./reliability').then(module => 
 import { ActionLink, Brand, Loading, Metric, Notice, Title } from './ui';
 import './style.css';
 import './premium.css';
+import './review.css';
 
 const navigation = [
   ['home', 'Command center', House], ['assessment', 'PCOS assessment', ClipboardList],
@@ -169,6 +170,10 @@ function App() {
   const [preferences, setPreferences] = useState(loadPreferences);
   const updatePreferences = (value: Preferences) => { setPreferences(value); savePreferences(value); };
   const [menu, setMenu] = useState(false);
+  const closeMenu = () => {
+    setMenu(false);
+    requestAnimationFrame(() => document.getElementById('open-navigation')?.focus());
+  };
   const [result, setResult] = useState<SavedResult | null>(null);
   const models = useApi<Model[]>(['home', 'assessment', 'explainability', 'circuit', 'research'].includes(page) ? 'models' : null);
   useEffect(() => {
@@ -176,7 +181,10 @@ function App() {
     document.documentElement.dataset.motion = preferences.reduced ? 'reduced' : 'system';
   }, [preferences]);
   useEffect(() => {
-    const change = () => { setPath(route()); setMenu(false); window.scrollTo(0, 0); };
+    const change = () => {
+      setPath(route()); setMenu(false); window.scrollTo(0, 0);
+      requestAnimationFrame(() => document.getElementById('main-content')?.focus({ preventScroll: true }));
+    };
     window.addEventListener('hashchange', change);
     return () => window.removeEventListener('hashchange', change);
   }, []);
@@ -184,7 +192,15 @@ function App() {
     if (!menu) return;
     document.getElementById('close-navigation')?.focus();
     const close = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { setMenu(false); document.getElementById('open-navigation')?.focus(); }
+      if (event.key === 'Escape') closeMenu();
+      if (event.key !== 'Tab') return;
+      const entries = document.querySelectorAll<HTMLElement>('#sidebar a[href], #sidebar button');
+      const first = entries[0], last = entries[entries.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault(); last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault(); first?.focus();
+      }
     };
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
@@ -200,10 +216,10 @@ function App() {
     </a>);
   const showModelStatus = ['assessment', 'explainability', 'circuit', 'research'].includes(page);
   return <div className="shell">
-    <a href="#main-content" className="skip-link" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to content</a>
-    {menu && <button aria-label="Close navigation backdrop" className="scrim" onClick={() => setMenu(false)} />}
-    <aside className={'sidebar ' + (menu ? 'menu-open' : '')} id="sidebar">
-      <div className="sidebar-head"><Brand /><button type="button" id="close-navigation" className="icon-button close-menu" aria-label="Close navigation" onClick={() => setMenu(false)}><X size={20} /></button></div>
+    <a href="#main-content" className="skip-link" tabIndex={menu ? -1 : 0} onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to content</a>
+    {menu && <button aria-label="Close navigation backdrop" className="scrim" tabIndex={-1} onClick={closeMenu} />}
+    <aside className={'sidebar ' + (menu ? 'menu-open' : '')} id="sidebar" role={menu ? "dialog" : undefined} aria-label={menu ? "Workspace navigation" : undefined} aria-modal={menu || undefined}>
+      <div className="sidebar-head"><Brand /><button type="button" id="close-navigation" className="icon-button close-menu" aria-label="Close navigation" onClick={closeMenu}><X size={20} /></button></div>
       <nav aria-label="Main navigation">
         <p>Workspace</p>{sidebar(navigation.slice(0, 4))}
         <p>Research</p>{sidebar(navigation.slice(4))}
@@ -211,7 +227,7 @@ function App() {
       <div className="sidebar-footer"><span className="footer-symbol"><FlaskConical size={17} /></span>
         <div><strong>SIH26139</strong><span>Research prototype</span></div></div>
     </aside>
-    <div className="workspace">
+    <div className="workspace" inert={menu}>
       <header className="topbar">
         <div className="breadcrumb">
           <button id="open-navigation" className="icon-button menu-toggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded={menu} onClick={() => setMenu(true)}><Menu size={22} /></button>
@@ -225,7 +241,7 @@ function App() {
         {page === 'settings' && <Settings value={preferences} update={updatePreferences} />}
         {page === 'home' && <Home models={modelList} />}
         {page === 'assessment' && (models.loading ? <Loading /> :
-          <Assessment models={modelList} onResult={value => { setResult(value); location.hash = 'results'; }} />)}
+          <Assessment models={modelList} draft={path === "assessment/review" ? result : null} onResult={value => { setResult(value); location.hash = 'results'; }} />)}
         {page === 'reliability' && <ReliabilityAssessment />}
         {page === 'results' && <AssessmentResult result={result} />}
         {page === 'comparison' && <Comparison />}
