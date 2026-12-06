@@ -21,6 +21,7 @@ RUNS = {
     "learning": ("PCOS_STUDY_DIR", "runs/pcos_qsvc_study", "pcos-qsvc-study-v1"),
     "qamo": ("PCOS_QAMO_DIR", "runs/pcos_qamo_fs", "pcos-qamo-v1"),
     "repeated": ("PCOS_QAMO_REPEATED_DIR", "runs/pcos_qamo_repeated_cv", "pcos-qamo-repeated-v1"),
+    "reliability": ("PCOS_RELIABILITY_STUDY_DIR", "runs/pcos_reliability_study", "pcos-reliability-v1"),
 }
 LABELS = {
     "Age (yrs)": "Age (years)", "Weight (Kg)": "Weight (kg)", "Height(Cm)": "Height (cm)",
@@ -99,7 +100,10 @@ def report(name):
     schema = RUNS[name][2]
     if not isinstance(data, dict) or (schema and data.get("schema") != schema):
         raise HTTPException(503, f"Saved {name} report has an incompatible format.")
-    required = ("data", "results") if name == "benchmark" else ("results",) if name != "repeated" else ("folds",)
+    required = {
+        "benchmark": ("data", "results"), "repeated": ("folds",),
+        "reliability": ("summary", "folds"),
+    }.get(name, ("results",))
     if any(key not in data for key in required):
         raise HTTPException(503, f"Saved {name} report is incomplete.")
     return data
@@ -334,3 +338,83 @@ def study_circuit(budget: Literal["2", "3", "4"]):
     config = row["circuit"]
     circuit = fidelity_kernel(row["budget"], **config).feature_map
     return describe_circuit(circuit) | {"features": row["features"], "configuration": config}
+
+
+def reliability_study():
+    data = study_report("reliability")
+    if data.get("smoke") or data.get("records") != 541 or len(data["folds"]) != 5:
+        raise HTTPException(503, "The full five-fold reliability report is required.")
+    return data
+
+
+@app.get("/api/reliability/research")
+def reliability_research():
+    data = reliability_study()
+    curves = {}
+    for name, key in (("Native full logistic", "native_bins"), ("Calibrated full logistic", "calibrated_bins")):
+        entries = []
+        for group in zip(*(fold["models"]["Full logistic"][key] for fold in data["folds"])):
+            count = sum(row["count"] for row in group)
+            if count:
+                entries.append({
+                    "probability": sum(row["probability_sum"] for row in group) / count,
+                    "observed": sum(row["positive_count"] for row in group) / count,
+                    "count": count,
+                })
+        curves[name] = entries
+    return {
+        "records": data["records"], "outer_folds": len(data["folds"]),
+        "exploratory": True, "models": data["summary"]["models"], "calibration": curves,
+        "agreement": data["summary"]["agreement"],
+        "disagreement_counts": data["summary"]["error_counts"],
+    }
+
+
+def verified_reliability():
+    from pcos.reliability_bundle import load_verified
+
+    reliability_study()
+    root = Path(os.getenv("PCOS_RELIABILITY_BUNDLE_DIR", "runs/pcos_reliability_demo")).resolve()
+    try:
+        return load_verified(root, directory("reliability"))
+    except FileNotFoundError:
+        raise HTTPException(503, "The verified reliability demo export is missing. The original assessment is available.")
+    except Exception:
+        raise HTTPException(503, "The reliability export failed verification. Restore the trusted export and matching report.")
+
+
+class FictionalAssessment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    example_id: Literal["classification", "abstention"]
+
+
+class ReliabilityDecision(BaseModel):
+    state: Literal["positive", "negative", "abstained"]
+
+
+@app.get("/api/reliability/examples")
+def reliability_examples():
+    manifest, _ = verified_reliability()
+    return {
+        "fold": manifest["fold"], "target_coverage": manifest["target_coverage"],
+        "examples": [
+            {"id": example["id"], "fields": [
+                {"label": LABELS.get(name, name.replace("(Y/N)", "").strip()),
+                 "value": (
+                     {2: "Regular", 4: "Irregular"}.get(value, value) if name == "Cycle(R/I)"
+                     else {0: "No", 1: "Yes"}.get(value, value) if "(Y/N)" in name else value
+                 )}
+                for name, value in example["inputs"].items()
+            ]}
+            for example in manifest["examples"]
+        ],
+    }
+
+
+@app.post("/api/reliability/assess", response_model=ReliabilityDecision)
+def assess_reliability(request: FictionalAssessment):
+    from pcos.reliability_bundle import estimate
+
+    manifest, bundle = verified_reliability()
+    inputs = next(example["inputs"] for example in manifest["examples"] if example["id"] == request.example_id)
+    return ReliabilityDecision(state=estimate(bundle, inputs))

@@ -80,3 +80,45 @@ Use the Streamlit fallback with
 The analysis is retrospective and exploratory. The interface does not present
 calibrated probabilities, individual causal explanations, or physical quantum
 execution. Local simulation timings do not establish hardware acceleration.
+
+## Reliability assessment add-on
+
+Open **Research insights → Reliability** to see the verified full-workbook
+report. The dashboard separates the calibrated default rule at full coverage
+from the scores on cases retained by each abstention policy. The coverage
+selector changes which saved evaluation is displayed. It does not retrain or
+change the live policy.
+
+The fictional assessment uses a reproducible export of the **first outer fold**
+of the full-symptom logistic model. The fold number is fixed for the demo.
+Preprocessing and classifier fit in the model-fit partition, the sigmoid
+calibrator fits in the calibration partition, and the classification threshold
+and margin fit in the policy partition. The exporter checks the workbook SHA-256,
+the four partition hashes, the saved threshold and margin, and the saved
+first-fold outer metrics before writing an export. The evaluated outer rows
+are used solely to verify reproducibility. The displayed research results
+summarize all five outer folds.
+
+With the verified report already restored at
+`runs/pcos_reliability_study/report.json`, export from the project root:
+
+```powershell
+.\.venv\Scripts\python.exe -m pcos.reliability_bundle --data data\PCOS_data_without_infertility.xlsx --study runs\pcos_reliability_study --output runs\pcos_reliability_demo
+```
+
+This creates `manifest.json` and `model.joblib` in a new private run folder.
+The manifest records the matching report and bundle hashes, runtime versions,
+and two fictional inputs. Re-export into a new folder for a repeatability
+check. Move or copy the report and export only through a trusted channel.
+Never load a third-party Joblib file. The API trusts local operator-controlled
+files, and the hashes check compatibility and integrity.
+
+Launch FastAPI and Vite as above. Choose **Reliability assessment** and run
+the classification and abstention examples. The browser sends only the
+selected example ID. The server applies the saved pipeline and policy on
+each request. Editable inputs and personal probabilities are outside the
+scope of this demo. A missing, mismatched, or incompatible export disables
+live reliability decisions and keeps the original assessment available.
+Set `PCOS_RELIABILITY_STUDY_DIR` and `PCOS_RELIABILITY_BUNDLE_DIR` to use
+other trusted local paths. This analysis has no independent validation
+or clinical diagnostic role. [Reliability study](reliability-study.md)

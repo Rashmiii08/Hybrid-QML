@@ -3,6 +3,7 @@ import {
   Bar, BarChart, CartesianGrid, Cell, ErrorBar, Legend, ReferenceLine, Scatter, ScatterChart, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { type Circuit, type Dataset, type Importance, type Model, type Pair, type Qamo, type Repeated, mean, metrics, pct, scenarioName, useApi } from './api';
+import { ReliabilityResearch } from "./reliability";
 import { Chart, Loading, Metric, ModelSelect, Notice, Title } from './ui';
 
 const TEAL = '#087f76';
@@ -246,7 +247,7 @@ function QamoPanel({ data }: { data: Qamo }) {
   </>;
 }
 
-const tabs = ['Dataset overview', 'Classical ML', 'Quantum ML', 'Feature selection', 'QAMO-FS analysis', 'Computational efficiency', 'Limitations'] as const;
+const tabs = ['Dataset overview', 'Classical ML', 'Quantum ML', 'Feature selection', 'QAMO-FS analysis', 'Computational efficiency', 'Reliability', 'Limitations'] as const;
 export function Research({ models }: { models: Model[] }) {
   const [tab, setTab] = useState<(typeof tabs)[number]>('Dataset overview');
   const qamo = useApi<Qamo>(tab === 'Feature selection' ? 'research/qamo' : null);
@@ -257,6 +258,7 @@ export function Research({ models }: { models: Model[] }) {
       {tabs.map(name => <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}
     </div>
     <section className="panel"><h2>{tab}</h2>
+      {tab === 'Reliability' && <ReliabilityResearch />}
       {tab === 'Dataset overview' && <DatasetPanel />}
       {tab === 'Classical ML' && <Benchmarks models={models} quantum={false} />}
       {tab === 'Quantum ML' && <Benchmarks models={models} quantum />}

@@ -16,7 +16,7 @@ from pcos.models import pipeline
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("PCOS_RUN_DIR", str(tmp_path))
-    for variable in ("PCOS_STUDY_DIR", "PCOS_QAMO_DIR", "PCOS_QAMO_REPEATED_DIR"):
+    for variable in ("PCOS_STUDY_DIR", "PCOS_QAMO_DIR", "PCOS_QAMO_REPEATED_DIR", "PCOS_RELIABILITY_STUDY_DIR"):
         monkeypatch.setenv(variable, str(tmp_path / "missing"))
     features = ["Age (yrs)", "hair growth(Y/N)"]
     train = pd.DataFrame([[22, 0], [25, 1], [24, 0], [27, 1]], columns=features)
@@ -46,7 +46,7 @@ def test_health_discovery_and_public_data(client):
     api, _ = client
     health = api.get("/api/health").json()
     assert health == {"status": "ok", "reports": {"benchmark": "available", "learning": "missing",
-                                                  "qamo": "missing", "repeated": "missing"}}
+                                                  "qamo": "missing", "repeated": "missing", "reliability": "missing"}}
     models = api.get("/api/models").json()
     assert {m["id"] for m in models} == {"logistic.joblib", "qsvc.joblib"}
     assert all(m["available"] and "predictions" not in m for m in models)

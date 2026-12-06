@@ -4,12 +4,13 @@ import { Activity, ArrowRight, ArrowUpRight, BarChart3, Boxes, BrainCircuit, Che
 import { type Dataset, type Model, type Repeated, useApi } from './api';
 import { Assessment, AssessmentResult, type SavedResult } from './assessment';
 import { CircuitExplorer, Comparison, Explainability, Research, WorkbookScores } from './research';
+import { ReliabilityAssessment } from "./reliability";
 import { ActionLink, Brand, Loading, Metric, Notice, Title } from './ui';
 import './style.css';
 
 const navigation = [
   ['home', 'Command center', House], ['assessment', 'PCOS assessment', ClipboardList],
-  ['results', 'Assessment results', ScanLine], ['comparison', 'Model comparison', BarChart3],
+  ['results', 'Assessment results', ScanLine], ['reliability', 'Reliability assessment', Activity], ['comparison', 'Model comparison', BarChart3],
   ['circuit', 'Circuit explorer', Workflow], ['explainability', 'Explainable AI', BrainCircuit],
   ['research', 'Research insights', FlaskConical], ['about', 'About the project', Info],
 ] as const;
@@ -156,8 +157,8 @@ function App() {
     <aside className={'sidebar ' + (menu ? 'menu-open' : '')} id="sidebar">
       <div className="sidebar-head"><Brand /><button type="button" className="icon-button close-menu" aria-label="Close navigation" onClick={() => setMenu(false)}><X size={20} /></button></div>
       <nav aria-label="Main navigation">
-        <p>Workspace</p>{sidebar(navigation.slice(0, 3))}
-        <p>Research</p>{sidebar(navigation.slice(3))}
+        <p>Workspace</p>{sidebar(navigation.slice(0, 4))}
+        <p>Research</p>{sidebar(navigation.slice(4))}
       </nav>
       <div className="sidebar-footer"><span className="footer-symbol"><FlaskConical size={17} /></span>
         <div><strong>SIH26139</strong><span>Research prototype</span></div></div>
@@ -175,6 +176,7 @@ function App() {
         {page === 'home' && <Home models={modelList} />}
         {page === 'assessment' && (models.loading ? <Loading /> :
           <Assessment models={modelList} onResult={value => { setResult(value); location.hash = 'results'; }} />)}
+        {page === 'reliability' && <ReliabilityAssessment />}
         {page === 'results' && <AssessmentResult result={result} />}
         {page === 'comparison' && <Comparison />}
         {page === 'circuit' && <CircuitExplorer models={modelList} />}
