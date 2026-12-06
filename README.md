@@ -138,3 +138,10 @@ npm run dev
 
 Open [http://localhost:5173](http://localhost:5173) on the same machine.
 [Architecture, verification, and demonstration steps](docs/qureva-web.md)
+
+## Classical optimization study
+
+The separate classical study compares eight model families on identical
+nested validation folds. It saves reports, figures, and trusted local demo
+bundles in `runs/pcos_classical_study`.
+[Protocol, findings, and Windows commands](docs/classical-study.md)
