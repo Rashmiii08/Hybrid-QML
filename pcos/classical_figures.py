@@ -23,7 +23,7 @@ def save_figures(report, directory):
                xlabel="Mean across outer folds (error bars: sample SD)",
                title=scenario.replace("_", " ").title())
         ax.invert_yaxis()
-        ax.legend(loc="lower right")
+        fig.legend(loc="outside lower center", ncols=2)
         fig.savefig(directory / f"{scenario}-performance.png", dpi=150)
         plt.close(fig)
 
