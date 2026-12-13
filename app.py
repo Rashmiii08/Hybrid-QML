@@ -31,7 +31,7 @@ RUN = Path(os.environ.get("PCOS_RUN_DIR", "runs/pcos"))
 QAMO = Path(os.environ.get("PCOS_QAMO_DIR", "runs/pcos_qamo_fs"))
 QAMO_REPEATED = Path(os.environ.get("PCOS_QAMO_REPEATED_DIR", "runs/pcos_qamo_repeated_cv"))
 STUDY = Path(os.environ.get("PCOS_STUDY_DIR", "runs/pcos_qsvc_study"))
-st.set_page_config(page_title="PCOS Research Lab", layout="wide")
+st.set_page_config(page_title="Qureva AI — Hybrid Quantum-Classical PCOS Research Platform", layout="wide")
 st.markdown("""
 <style>
 .block-container {max-width: 1216px; padding-top: 3rem; padding-bottom: 3rem;}
@@ -86,7 +86,7 @@ def run_label(row):
 
 def overview(report, repeated):
     st.markdown(f"""
-    <div class="hero"><p class="eyebrow">SIH26139 · PCOS Research Lab</p>
+    <div class="hero"><p class="eyebrow">Qureva AI · CSE Mini-Project</p>
     <h1>{TITLE}</h1>
     <p>A feature-efficiency study for PCOS classification.</p></div>
     """, unsafe_allow_html=True)
@@ -636,8 +636,8 @@ def research(report, repeated):
     st.write("The cohort is retrospective. External validation, prospective outcomes, model calibration, and hardware-noise experiments are future work. Exact statevector timings describe this simulator and machine.")
 
 
-st.sidebar.title("PCOS Research Lab")
-st.sidebar.caption("SIH26139 · Research prototype")
+st.sidebar.title("Qureva AI")
+st.sidebar.caption("CSE Mini-Project · Research prototype")
 page = st.sidebar.radio("Navigation", PAGES, label_visibility="collapsed")
 try:
     report = read_saved_report(RUN)

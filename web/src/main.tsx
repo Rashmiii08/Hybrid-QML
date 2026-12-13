@@ -133,7 +133,7 @@ function Home({ models }: { models: Model[] }) {
 function About() {
   const repeated = useApi<Repeated>('research/repeated');
   return <>
-    <Title title="About the project" description="SIH26139 · Hybrid Quantum Machine Learning Platform for Early Disease Detection" />
+    <Title title="About the project" description="Hybrid Quantum Machine Learning Platform for Early Disease Detection" />
     <section className="panel"><h2>Research question</h2>
       <p>How much classification performance can small, symptom-based feature sets retain, and how does a simulated quantum kernel compare with classical models under matched conditions?</p>
       <p>The workbook records historical PCOS labels. The platform investigates retrospective classification and is a research demonstration.</p>
@@ -225,7 +225,7 @@ function App() {
         <p>Research</p>{sidebar(navigation.slice(4))}
       </nav>
       <div className="sidebar-footer"><span className="footer-symbol"><FlaskConical size={17} /></span>
-        <div><strong>SIH26139</strong><span>Research prototype</span></div></div>
+        <div><strong>CSE Mini-Project</strong><span>Research prototype</span></div></div>
     </aside>
     <div className="workspace" inert={menu}>
       <header className="topbar">
@@ -250,7 +250,7 @@ function App() {
         {page === 'research' && <Research key={path} initialTab={initialTab} models={modelList} />}
         {page === 'about' && <About />}
         </Suspense>
-        <footer className="content-footer"><strong>Qureva AI</strong><span>Hybrid Quantum-Classical Intelligence for PCOS Research</span></footer>
+        <footer className="content-footer"><strong>Qureva AI</strong><span>Hybrid Quantum-Classical PCOS Research Platform</span></footer>
       </main>
     </div>
   </div>;

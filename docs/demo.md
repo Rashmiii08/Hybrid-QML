@@ -1,4 +1,4 @@
-# SIH26139 final demonstration
+# Qureva AI mini-project demonstration
 
 ## Prepare the laptop
 
@@ -30,8 +30,9 @@ reports supply the research charts. The dashboard does not train at startup.
 
 ## Walk through the six pages
 
-1. **Overview.** Introduce SIH26139 as retrospective classification of recorded
-   PCOS labels. Show the 541 records and the three full-workbook results.
+1. **Overview.** Introduce Qureva AI as a CSE mini-project for retrospective
+   classification of recorded PCOS labels. Show the 541 records and the three
+   full-workbook results.
 2. **Dataset Explorer.** Show class counts, missing values and the correlation
    view. Explain that identifiers are excluded and AMH and ultrasound are
    reserved for diagnostic-assisted experiments.

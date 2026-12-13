@@ -14,7 +14,7 @@ export function Welcome() {
     <main id="main-content" tabIndex={-1} className="welcome-main">
       <section className="welcome-hero">
         <div className="welcome-copy">
-          <p className="eyebrow"><span /> SIH26139 · RESEARCH PROTOTYPE</p>
+          <p className="eyebrow"><span /> CSE Mini-Project</p>
           <h1>New perspectives<br className="desktop-break" /> on <em>PCOS research.</em></h1>
           <p className="welcome-description">Explore how classical machine learning, simulated quantum kernels, and uncertainty-aware models classify historical PCOS records.</p>
           <div className="hero-actions">
@@ -38,7 +38,7 @@ export function Welcome() {
       </section>
       <div className="welcome-note"><FlaskConical size={17} /> Built for research and education. Use fictional examples only. Model outputs cannot confirm or rule out PCOS.</div>
     </main>
-    <footer className="welcome-footer"><Brand /><span>Hybrid Quantum-Classical PCOS Research · SIH26139</span><a href="#about">About the project</a></footer>
+    <footer className="welcome-footer"><Brand /><span>Hybrid Quantum-Classical PCOS Research Platform</span><a href="#about">About the project</a></footer>
   </div>;
 }
 

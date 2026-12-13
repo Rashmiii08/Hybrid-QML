@@ -1,12 +1,14 @@
 # Hybrid Quantum Machine Learning Platform for Early Disease Detection
 
-**SIH26139 · PCOS case study**
+**Qureva AI — Hybrid Quantum-Classical PCOS Research Platform**
 
-An undergraduate research platform for retrospective classification of recorded polycystic ovary syndrome (PCOS) labels. Compare classical models and a genuine Qiskit fidelity-kernel QSVC on small feature budgets. The project title reflects the challenge. Prospective early detection and clinical use require independent validation.
+**CSE Mini-Project · Polycystic Ovary Syndrome (PCOS) case study**
+
+A college mini-project for retrospective classification of recorded polycystic ovary syndrome (PCOS) labels. Compare classical models and a genuine Qiskit fidelity-kernel QSVC on small feature budgets. Prospective early detection and clinical use require independent validation.
 
 ## Problem statement and objectives
 
-SIH26139 calls for biomedical preprocessing, classical and quantum learning, comparative evaluation, and explainable predictions.
+This mini-project investigates biomedical preprocessing, classical and quantum learning, comparative evaluation, and explainable predictions.
 
 1. **Develop a Hybrid Quantum-Classical ML Platform** — Combine classical machine learning with quantum-enhanced models for early disease-risk prediction.
 2. **Preprocess and Optimize Biomedical Data** — Perform data preprocessing, feature selection and dimensionality reduction to prepare data for quantum models.

@@ -1,8 +1,9 @@
 # Qureva AI web demonstration
 
-This frontend reads the existing SIH26139 PCOS experiments. The assessment
-operates on fictional examples, and the research views show aggregated evidence
-from a previously studied workbook.
+Qureva AI is a CSE mini-project for hybrid quantum-classical PCOS research.
+The frontend reads the saved experiments. The assessment operates on fictional
+examples, and the research views show aggregated evidence from a previously
+studied workbook.
 
 ## Windows setup
 
@@ -193,7 +194,7 @@ and the previously installed dependencies:
 
 ```powershell
 git fetch origin
-git switch review/qureva-ui-polish
+git switch chore/qureva-mini-project-branding
 .\.venv\Scripts\python.exe -m uvicorn pcos.api:app --host 127.0.0.1 --port 8765
 ```
 
