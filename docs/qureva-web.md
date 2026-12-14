@@ -1,6 +1,6 @@
 # Qureva AI web demonstration
 
-This frontend reads the existing SIH26139 PCOS experiments. The assessment
+Qureva AI is a CSE mini-project using saved PCOS experiments. The assessment
 operates on fictional examples, and the research views show aggregated evidence
 from a previously studied workbook.
 
@@ -123,19 +123,38 @@ Set `PCOS_RELIABILITY_STUDY_DIR` and `PCOS_RELIABILITY_BUNDLE_DIR` to use
 other trusted local paths. This analysis has no independent validation
 or clinical diagnostic role. [Reliability study](reliability-study.md)
 
-## Premium guest workspace
+## Qureva AI 4.0 guest workspace
 
 The root route opens the welcome page. **Explore Qureva AI** opens the command
-center and **View Research** opens the research views. Sign-in and sign-up
+center and **View research** opens the research views. Sign-in and sign-up
 are previews with disabled fields. Guest mode provides the same research
 features without credentials. The preferences page stores only compact
 layout and reduced-motion choices in the browser.
 
-The React design is shared across `web/src/style.css`, `web/src/premium.css`,
-and `web/src/ui.tsx`. Welcome and account views live in `welcome.tsx`.
-Display preferences live in `preferences.tsx`. Research charts load on
-demand. The welcome illustration is decorative and does not depict data
-or a patient's case.
+### Reviewing the experience
+
+- Drag the woven sculpture to rotate it. The two controls pause or resume
+  motion and reset the orientation. The artwork is abstract. It illustrates
+  the two research approaches without representing anatomy or patient data.
+  The browser loads Three.js on demand when WebGL 2 is available. Reduced
+  motion and browsers without WebGL use a still of the same sculpture.
+- In **Command center**, point at a fold or select it with the keyboard
+  to inspect the three saved balanced accuracies. **Mean** restores the
+  five-fold summary. **Full-workbook follow-up** opens the paired results.
+- In **Circuit explorer**, choose the study feature budget or a saved QSVC.
+  Switch between **3D** and **2D**. Drag the 3D background to change the
+  angle, use the rotation and zoom controls, and select the percentage
+  button to reset the view. Scroll to reach additional gates. Each gate
+  is a keyboard button. The arrows beside the gate count step through the
+  original sequence. The labels and parameters come from the Qiskit API.
+  The CSS 3D and flat layouts share one set of controls. They reserve room
+  for connectors, so the visual column count may exceed the reported depth.
+  Inspecting a gate only changes the view.
+- In **PCOS assessment**, select a symptom model and choose **Try a fictional
+  example**. Review the fields, run the saved model and inspect the result.
+  Use **Return to assessment** to edit those inputs. In **Reliability
+  assessment**, run both fixed examples and compare the outcomes with
+  the separate study metrics. These examples are for research and education.
 
 The research dashboard's **Classical optimization** tab uses the optional
 `runs/pcos_classical_study/report.json`. The additive endpoint
@@ -152,61 +171,34 @@ installed. Restore the trusted run folders listed above before the full demo.
 
 ```powershell
 git fetch origin
-git switch feature/qureva-premium-ui
-py -3.12 -m venv .venv
+git switch feature/qureva-3d-experience
+if (-not (Test-Path .\.venv\Scripts\python.exe)) { py -3.12 -m venv .venv }
 .\.venv\Scripts\python.exe -m pip install -r requirements-web.txt
 .\.venv\Scripts\python.exe -m uvicorn pcos.api:app --host 127.0.0.1 --port 8765
 ```
 
-In another PowerShell window from the checkout root:
+Start Vite from a second PowerShell window at the checkout root.
 
 ```powershell
-cd web
+Set-Location web
 npm ci
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173). For the review build use
-`npm run build` and `npm run preview` while the API stays running. Run
-`npm run test:e2e` with the complete trusted artifact set and both servers
-running. To use the Streamlit fallback from the repository root, run
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). For a production review,
+stop Vite with Ctrl+C, run `npm run build` and then `npm run preview` from
+`web`. Open [http://127.0.0.1:4173](http://127.0.0.1:4173). Keep FastAPI
+running for both modes.
+
+With the preview running, a third PowerShell terminal in `web` can run the
+browser tests. They use the complete trusted artifact set, including the
+verified reliability export. Install Chromium once if needed.
+
+```powershell
+npx playwright install chromium
+$env:QUREVA_WEB_URL = 'http://127.0.0.1:4173'
+npm run test:e2e
+```
+
+The Streamlit fallback runs from the repository root with
 ` .\.venv\Scripts\python.exe -m streamlit run app.py `.
-
-## Final UI review branch
-
-`review/qureva-ui-polish` starts from the delivered premium UI commit
-`81a3eae`. The review adjusts React and CSS only. The API, verified
-reliability export, workbook, saved models, and evaluation reports are unchanged.
-
-- Results place actions before the detailed evidence. Returning to the
-  assessment restores the previous fictional inputs in memory. Starting
-  another example opens a fresh assessment.
-- The reliability decision appears directly under its Run control. The
-  fictional inputs can be expanded, and full-coverage metrics and retained
-  metrics have separate panels.
-- The mobile drawer confines keyboard focus while open. Escape returns
-  focus to the menu button. Assessment navigation focuses the new step,
-  and circuit gates can be inspected by keyboard.
-
-On Windows, from the repository root with the verified local run folders
-and the previously installed dependencies:
-
-```powershell
-git fetch origin
-git switch review/qureva-ui-polish
-.\.venv\Scripts\python.exe -m uvicorn pcos.api:app --host 127.0.0.1 --port 8765
-```
-
-From a second PowerShell window at the repository root:
-
-```powershell
-cd web
-npm ci
-npm run dev
-```
-
-Open [http://localhost:5173](http://localhost:5173). For a production review,
-run `npm run build` and `npm run preview` instead of the dev command. The
-browser tests use Chromium and cover keyboard and scripted touchscreen-width
-flows. A comprehensive assistive-technology or cross-browser audit remains
-outside this review.

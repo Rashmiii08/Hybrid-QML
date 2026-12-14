@@ -61,6 +61,9 @@ function Sculpture() {
 
 export function Welcome() {
   const [menu, setMenu] = useState(false);
+  useEffect(() => {
+    if (menu) document.querySelector<HTMLAnchorElement>('#landing-links a')?.focus();
+  }, [menu]);
   return <div className="landing">
     <header className="landing-nav" onKeyDown={event => {
       if (event.key === 'Escape') {

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Activity, AlertCircle, ArrowUpRight, LoaderCircle } from 'lucide-react';
+import { AlertCircle, ArrowUpRight, LoaderCircle } from 'lucide-react';
 import type { Model } from './api';
 import { modelName } from './api';
 
@@ -29,7 +29,7 @@ export function ModelSelect({ models, value, onChange, label = 'Saved model' }: 
 }
 
 export function Brand() {
-  return <a className="brand" href="#welcome"><span className="brand-mark"><Activity size={22} /></span><span>Qureva <b>AI</b></span></a>;
+  return <a className="brand" href="#welcome"><span className="brand-mark" aria-hidden="true" /><span>Qureva <b>AI</b></span></a>;
 }
 
 export function ActionLink({ to, children }: { to: string; children: ReactNode }) {

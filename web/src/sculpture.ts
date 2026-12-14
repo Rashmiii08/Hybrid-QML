@@ -149,7 +149,7 @@ export function mountSculpture(canvas: HTMLCanvasElement, context: WebGL2Renderi
   const orbits = makeOrbits();
   scene.add(weave, orbits);
   let time = 0, frame = 0, last = 0;
-  let visible = true, paused = false;
+  let visible = true, paused = false, changed = false;
   let drag: { x: number; y: number } | undefined;
   let yaw = 0, pitch = 0, hoverX = 0, hoverY = 0;
   let pending: WebGLSync | null = null;
@@ -163,10 +163,13 @@ export function mountSculpture(canvas: HTMLCanvasElement, context: WebGL2Renderi
   }
   function animate(now: number) {
     frame = 0;
-    if (!visible || document.hidden || paused || drag) return;
+    if (!visible || document.hidden) return;
+    const rotating = !paused && !drag;
+    if (!rotating && !changed) return;
     // Do not queue frames behind a busy GPU.
     if (now - last >= 32 && (!pending || context.getSyncParameter(pending, context.SYNC_STATUS) === context.SIGNALED)) {
-      time += Math.min(now - last, 65) / 1000;
+      if (rotating) time += Math.min(now - last, 65) / 1000;
+      changed = false;
       last = now;
       draw();
     }
@@ -203,7 +206,8 @@ export function mountSculpture(canvas: HTMLCanvasElement, context: WebGL2Renderi
       yaw += (event.clientX - drag.x) * .008;
       pitch += (event.clientY - drag.y) * .008;
       drag = { x: event.clientX, y: event.clientY };
-      draw();
+      changed = true;
+      resume();
     } else if (!paused && event.pointerType === 'mouse') {
       hoverX = (event.offsetX / canvas.clientWidth - .5) * .19;
       hoverY = (event.offsetY / canvas.clientHeight - .5) * .19;

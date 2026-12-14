@@ -2,7 +2,7 @@ import { useState } from 'react';
 import {
   Bar, BarChart, CartesianGrid, Cell, ErrorBar, Legend, ReferenceLine, Scatter, ScatterChart, Tooltip, XAxis, YAxis,
 } from 'recharts';
-import { type Circuit, type Dataset, type Importance, type Model, type Pair, type Qamo, type Repeated, mean, metrics, pct, scenarioName, useApi } from './api';
+import { type Dataset, type Importance, type Model, type Pair, type Qamo, type Repeated, mean, metrics, pct, scenarioName, useApi } from './api';
 import { ReliabilityResearch } from "./reliability";
 import { Chart } from "./chart";
 import { Loading, Metric, ModelSelect, Notice, Title } from './ui';
@@ -10,10 +10,10 @@ import { Loading, Metric, ModelSelect, Notice, Title } from './ui';
 import { WorkbookScores, fullWorkbookMethods } from "./findings";
 import { ClassicalOptimization } from "./classical";
 
-const TEAL = '#087f76';
-const PURPLE = '#7150c5';
+const TEAL = '#77dfd3';
+const PURPLE = '#b099ff';
 const percentAxis = (n: number) => Math.round(n * 100) + '%';
-const grid = <CartesianGrid stroke="#dbe5eb" vertical={false} />;
+const grid = <CartesianGrid stroke="#30344b" vertical={false} />;
 
 export function Comparison() {
   const pairs = useApi<Pair[]>('comparisons');
@@ -64,69 +64,6 @@ export function Comparison() {
   </>;
 }
 
-export function CircuitExplorer({ models }: { models: Model[] }) {
-  const quantum = models.filter(m => m.available && m.qubits);
-  const [id, setId] = useState('');
-  const [budget, setBudget] = useState(3);
-  const [gate, setGate] = useState<{ path: string; index: number } | null>(null);
-  const path = id ? 'models/' + encodeURIComponent(id) + '/circuit' : 'circuits/study/' + budget;
-  const circuit = useApi<Circuit>(path);
-  const selected = circuit.data?.gates[gate?.path === path ? gate.index : 0];
-  const layers = new Map<number, { index: number; gate: Circuit['gates'][number] }[]>();
-  const next = new Map<number, number>();
-  circuit.data?.gates.forEach((instruction, index) => {
-    const occupied = Array.from({ length: Math.max(...instruction.wires) - Math.min(...instruction.wires) + 1 },
-      (_, i) => i + Math.min(...instruction.wires));
-    const column = Math.max(...occupied.map(w => next.get(w) ?? 0));
-    occupied.forEach(w => next.set(w, column + 1));
-    layers.set(column, [...(layers.get(column) ?? []), { index, gate: instruction }]);
-  });
-  return <>
-    <Title title="Quantum circuit explorer" description="Inspect the actual Qiskit feature map and explore how inputs become a kernel." />
-    <section className="panel">
-      <div className="filters">
-        <label className="field"><span>Circuit source</span><select value={id} onChange={e => setId(e.target.value)}>
-          <option value="">QAMO-FS study</option>
-          {quantum.map(m => <option value={m.id} key={m.id}>{scenarioName[m.scenario]} · {m.qubits} qubits · {m.cohort}</option>)}
-        </select></label>
-        {!id && <label className="field"><span>Feature budget</span><select value={budget} onChange={e => setBudget(Number(e.target.value))}>
-          {[2, 3, 4].map(n => <option value={n} key={n}>{n} qubits</option>)}</select></label>}
-      </div>
-      {circuit.loading && <Loading />}
-      {circuit.error && <Notice retry={circuit.retry}>{circuit.error}</Notice>}
-      {circuit.data && <>
-        <p className="muted">{circuit.data.qubits} qubits · depth {circuit.data.depth} · ZZ · {circuit.data.configuration.repetitions} repetitions · {circuit.data.configuration.entanglement} entanglement</p>
-        <p className="circuit-instructions">{id ? 'Loaded from a saved model bundle.' : 'Reconstructed from the recorded study configuration.'} Scroll inside the diagram and select a gate to inspect it.</p>
-        <div className="circuit-scroll" role="region" tabIndex={0} aria-label="Qiskit circuit diagram">
-          <div className="circuit" style={{ gridTemplateColumns: `52px repeat(${layers.size}, 56px)`, gridTemplateRows: `repeat(${circuit.data.qubits}, 55px)` }}>
-            {circuit.data.features.map((feature, i) => <div className="circuit-wire" key={feature} style={{ gridRow: i + 1, gridColumn: '1 / -1' }} title={feature}>q{i}</div>)}
-            {[...layers].flatMap(([column, entries]) => entries.map(({ index, gate: item }) =>
-              <div className={'circuit-slot ' + (item.wires.length > 1 ? 'controlled' : '')} key={index}
-                style={{ gridColumn: column + 2, gridRow: `${Math.min(...item.wires) + 1} / ${Math.max(...item.wires) + 2}` }}>
-                {item.name === 'cx' && <span aria-hidden="true" className={'control-dot ' + (item.wires[0] < item.wires[1] ? 'top-wire' : 'bottom-wire')} />}
-                <button className={'gate ' + (selected === item ? 'selected' : '') + (item.name === 'cx'
-                  ? ' target-gate ' + (item.wires[0] < item.wires[1] ? 'bottom-wire' : 'top-wire') : '')}
-                  onClick={() => setGate({ path, index })}
-                  aria-label={`Gate ${index + 1}: ${item.name.toUpperCase()} on ${item.wires.map(w => 'q' + w).join(', ')}`}
-                  aria-pressed={selected === item}>{item.name === 'cx' ? '⊕' : item.name.toUpperCase()}</button>
-              </div>,
-            ))}
-          </div>
-        </div>
-        <ul className="wire-legend">{circuit.data.features.map((feature, i) => <li key={feature}><code>q{i}</code> {feature}</li>)}</ul>
-        {selected && <div className="gate-detail" aria-live="polite"><strong>{selected.name.toUpperCase()}</strong> · {selected.wires.map(w => 'q' + w).join(', ')}
-          <p>{({ h: 'Creates a superposition from the initial basis state.', p: 'Adds an input-dependent phase that encodes one feature or a pair of features.', cx: 'Applies a controlled operation between two qubits. The dot marks the control and ⊕ marks the target.' } as Record<string, string>)[selected.name] ?? 'Operation from the saved feature map.'}</p>
-          {selected.parameters.length > 0 && <code>{selected.parameters.join(', ')}</code>}
-        </div>}
-      </>}
-    </section>
-    <div className="two-columns">
-      <section className="panel"><h2>From features to states</h2><p>Saved preprocessing scales the selected values before the ZZ map encodes them as phases. One input corresponds to one qubit, a simulated unit of quantum information. Entangling operations let the map represent interactions between inputs.</p></section>
-      <section className="panel"><h2>From states to predictions</h2><p>Squared state overlap measures similarity. The classical SVM uses those similarities to separate classes. The circuit is simulated locally, and switching views does not train a model.</p></section>
-    </div>
-  </>;
-}
-
 export function Explainability({ models }: { models: Model[] }) {
   const [chosen, setChosen] = useState('');
   const id = chosen || models[0]?.id;
@@ -145,11 +82,13 @@ export function Explainability({ models }: { models: Model[] }) {
       {importance.loading && <Loading />}
       {importance.error && <Notice retry={importance.retry}>{importance.error}</Notice>}
       {values.length > 0 && <>
-        <h2>Global permutation importance</h2><p>Each score measures the change in balanced accuracy when a feature is shuffled.</p>
-        <Chart label="Top feature importances with standard deviation"><BarChart data={values}>
-          {grid}<XAxis dataKey="feature" hide /><YAxis tickFormatter={percentAxis} />
-          <Tooltip formatter={(n: number) => pct(n)} /><ReferenceLine y={0} stroke="#73849e" />
-          <Bar isAnimationActive={false} dataKey="mean" name="Mean change" fill={TEAL} radius={[4, 4, 0, 0]}><ErrorBar dataKey="std" width={4} stroke="#374864" /></Bar>
+        <h2>Global permutation importance</h2><p>Bars show the mean drop in balanced accuracy after shuffling a feature. Whiskers show one standard deviation.</p>
+        <Chart height={values.length * 40 + 50} label="Top feature importances with standard deviation"><BarChart data={values} layout="vertical" margin={{ right: 12 }}>
+          <CartesianGrid horizontal={false} />
+          <XAxis type="number" tickFormatter={percentAxis} />
+          <YAxis type="category" dataKey="feature" width={110} tick={{ fontSize: 11 }} interval={0} />
+          <Tooltip formatter={(n: number) => pct(n)} /><ReferenceLine x={0} stroke="#73849e" />
+          <Bar isAnimationActive={false} dataKey="mean" name="Mean change" fill={TEAL} maxBarSize={18} radius={[0, 4, 4, 0]}><ErrorBar direction="x" dataKey="std" width={4} stroke="#bdb7e6" /></Bar>
         </BarChart></Chart>
         <Table headings={['Feature', 'Mean change', 'Standard deviation']} rows={values.map(v => [v.feature, pct(v.mean), pct(v.std)])} />
       </>}
@@ -237,7 +176,7 @@ function QamoPanel({ data }: { data: Qamo }) {
       <YAxis dataKey="balanced_accuracy" type="number" name="Balanced accuracy" tickFormatter={percentAxis} domain={[0, 1]} />
       <Tooltip cursor={{ strokeDasharray: '3 3' }} /><Scatter isAnimationActive={false} fill={PURPLE} data={data.frontiers.find(f => f.fold === fold)?.candidates} />
     </ScatterChart></Chart>
-    <p className="muted">The frontier uses training-only validation. The horizontal axis is a work proxy, not hardware time.</p>
+    <p className="muted">The frontier uses training-only validation. The horizontal axis estimates computational work.</p>
   </>;
 }
 

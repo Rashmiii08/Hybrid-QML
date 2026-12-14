@@ -21,9 +21,9 @@
 .landing :focus-visible { outline-color: #b6afff; }
 .landing main:focus { outline: none; }
 .landing .brand { font: 700 24px 'DM Sans', sans-serif; letter-spacing: -.052em; gap: 8px; }
-.landing .brand b { color: #bcabff; font-weight: 600; }
-.landing .brand-mark { width: 42px; height: 42px; background: url('/weave.svg') center / contain no-repeat; }
-.landing .brand-mark svg { display:none; }
+
+.landing .brand-mark { width: 42px; height: 42px; }
+.sculpture:not(.interactive) canvas { visibility: hidden; }
 .landing-nav, .landing-nav nav, .landing-account, .landing-account a, .stage-actions,
 .stage-actions a, .kicker, .destinations a, .sculpture figcaption, .sculpture span, .landing footer {
   display: flex; align-items: center;
@@ -80,7 +80,7 @@
 .sculpture.interactive::before { display: none; }
 .sculpture.interactive canvas { cursor: grab; touch-action: pan-y; }
 .sculpture canvas:active { cursor: grabbing; }
-.sculpture figcaption { position: absolute; bottom: 5%; right: 12.5%; gap: 8px; }
+.sculpture figcaption { position: absolute; bottom: 3%; right: 12.5%; gap: 8px; text-shadow: 0 1px 4px #09091c; }
 .sculpture span { color: #c1c1df; gap: 8px; font-size: .79rem; margin-right: 7px; }
 .sculpture button { width: 36px; height: 36px; border: 1px solid #d8d7ff3d; display: grid; place-items: center; border-radius: 100%; background: #12132ab0; }
 .sculpture button svg { width: 15px; }
@@ -120,7 +120,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .stage-copy { animation: arrive .55s ease-out; }
   @supports (animation-timeline: view()) {
-    .method > div, .destinations { animation: arrive linear both; animation-timeline: view(); animation-range: entry 0 entry 85%; }
+    .method > div, .destinations { animation: arrive linear both; animation-timeline: view(); animation-range: entry 0 entry 64%; }
   }
 }
 @media(max-width:1100px) {
@@ -157,7 +157,7 @@
   .stage-actions { margin-top: 22px; flex-wrap: wrap; }
   .stage-actions a { font-size: .83rem; padding: 0 13px; }
   .sculpture { position: relative; width: min(127%,620px); height: auto; aspect-ratio: 1.18; right: auto; margin: -5% 0 24px; }
-  .sculpture figcaption { bottom: 0; right: 50%; transform: translateX(50%); white-space: nowrap; }
+  .sculpture figcaption { bottom: -8px; right: 50%; transform: translateX(50%); white-space: nowrap; }
   .sculpture button { width: 42px; height: 42px; }
   .destinations, .method { grid-template-columns: 1fr; }
   .destinations a { display: flex; padding: 20px 15px; gap: 12px; align-items: center; }

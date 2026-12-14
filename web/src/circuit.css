@@ -1,0 +1,90 @@
+.laboratory .filters { max-width: 700px; margin-top: 0; }
+.laboratory .field:first-child { flex-grow: 3; }
+.instrument {
+  color: #ecedff;
+  border: 1px solid #383753;
+  background: radial-gradient(ellipse at 50% 85%,#232047 0%,transparent 67%), #0a0d1f;
+  border-radius: 16px;
+  margin: 18px 0;
+  overflow: hidden;
+}
+.instrument button:focus-visible, .scope:focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
+.instrument-tools, .instrument-tools [role=group], .scope-caption, .scope-caption span, .stepper {
+  display: flex; align-items: center; gap: 6px;
+}
+.instrument-tools, .scope-caption { padding: 12px 17px; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.instrument-tools button, .stepper button {
+  min-width: 36px; min-height: 36px;
+  padding-inline: 9px; display: inline-flex; align-items: center; justify-content: center;
+  font-size: .81rem; gap: 7px; font-weight: 600; border-radius: 9px;
+  border: 1px solid #9898cf46; background: #9293fe0d;
+}
+.instrument-tools button:hover, .instrument-tools [aria-pressed=true] { color: #e2dbff; background: #7266ee3d; border-color: #a995ff99; }
+.instrument svg, .stepper svg { width: 16px; height: 16px; }
+.scope {
+  overflow: auto; max-height: min(60vh, 530px); scrollbar-width: thin; scrollbar-color: #7a7ba9 #121228;
+  background-image: radial-gradient(#979fe930 .85px, transparent 1px);
+  background-size: 19px 19px;
+  border-block: 1px solid #939bf11c;
+  user-select: none;
+}
+.spatial { cursor: grab; touch-action: pan-x pan-y; }
+.spatial:active { cursor: grabbing; }
+.scope-space { min-width: 100%; display: grid; grid-template: 100% / 100%; place-items: center; overflow: clip; }
+.gate-plane { position: relative; width: max-content; display: grid; }
+.spatial .gate-plane, .spatial .socket { transform-style: preserve-3d; }
+.rail {
+  display: flex; align-items: center; gap: 16px; font: 550 18px monospace;
+  color: #b2b6e0;
+}
+.rail::after { content: ''; flex: 1; height: 2px; background: #777ebe; box-shadow: 0 0 10px #8285ff; }
+.rail.active { color: #83e6ff; }
+.rail.active::after { background: #86e1ff; box-shadow: 0 0 12px #69dfff; }
+.spatial .rail::after { box-shadow: 0 2px #434597, 0 0 12px currentColor, 0 21px 6px #030212; }
+.socket { --tint: #76deff; --base: #104e78; --side: #11395d; position: relative; }
+.socket.p { --tint: #d4abff; --base: #602da9; --side: #412582; }
+.socket.cx { --tint: #ffacf0; --base: #793f7e; --side: #5e2b65; }
+.socket .gate {
+  position: absolute; left: 50%; transform: translate(-50%,-50%);
+  background: linear-gradient(145deg,color-mix(in srgb, var(--base) 52%, var(--tint)),var(--base) 84%);
+  color: white; border: 1.5px solid var(--tint); width: 40px; height: 40px; border-radius: 9px;
+  font: 650 19px/1 'DM Sans', sans-serif;
+  padding: 0; box-shadow: 0 0 13px color-mix(in srgb, var(--tint) 25%, transparent);
+  transition: box-shadow .24s, transform .24s, border-color .24s;
+}
+.spatial .gate {
+  transform: translate3d(-50%,-50%,14px);
+  box-shadow: 0 2px var(--side),0 4px var(--side),0 6px var(--side),0 8px var(--side),
+    0 9px color-mix(in srgb, var(--tint) 60%, transparent),0 12px 16px #080513ba;
+}
+.cx .gate { border-radius: 100%; width: 35px; height: 35px; font: 24px monospace; }
+.coupling { position: absolute; left: 50%; width: 3px; background: var(--tint); box-shadow: 0 0 12px #ff77ddcf; }
+.coupling i { position: absolute; left: 50%; transform: translate(-50%,-50%); width: 14px; height: 14px; background: var(--tint); border: 2px solid white; border-radius: 50%; box-shadow: 0 0 16px var(--tint); }
+.socket.engaged .gate, .socket .gate:hover {
+  border-color: white; box-shadow: 0 0 0 4px var(--tint),0 0 28px var(--tint),0 6px var(--base);
+  background: var(--tint); color: #14172f;
+}
+.spatial .engaged .gate { transform: translate3d(-50%,-50%,22px); }
+.socket .gate:focus-visible { outline: 3px solid white; outline-offset: 5px; }
+.scope-caption { color: #c2c5da; font-size: .8rem; gap: 8px 20px; }
+.scope-caption span:first-child { margin-right: auto; }
+.gate-notes { display: grid; grid-template-columns: 1.35fr 1fr; gap: 24px; margin: 20px 0; }
+.gate-notes section { min-width: 0; }
+.gate-notes section + section { border-left: 1px solid var(--line); padding-left: 24px; }
+.gate-notes small, .gate-notes p, .stepper, .gate-notes li { color: var(--muted); }
+.gate-notes p { font-size: .91rem; }
+.gate-notes small { font-size: .85rem; font-weight: 550; }
+.gate-notes code { font-size: .85rem; overflow-wrap: anywhere; }
+.stepper { margin-bottom: 10px; gap: 14px; font-size: .83rem; font-variant-numeric: tabular-nums; }
+.stepper button:hover { color: var(--teal); border-color: var(--teal); }
+.gate-notes ul { margin-top: 7px; }
+.gate-notes li { padding: 5px; display: flex; align-items: baseline; gap: 10px; }
+.gate-notes li code { padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; }
+.gate-notes li.engaged code { background: #c1baff; color: #17173c; }
+@media(max-width:760px) {
+  .instrument-tools, .scope-caption { padding: 10px; }
+  .instrument-tools button, .stepper button { min-height: 42px; min-width: 42px; }
+  .gate-notes { grid-template-columns: 100%; gap: 16px; }
+  .gate-notes section + section { padding: 12px 0 0; border-left: none; border-top: 1px solid var(--line); }
+  .scope-caption span:first-child { width: 100%; }
+}

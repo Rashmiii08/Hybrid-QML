@@ -1,15 +1,15 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, ArrowRight, ArrowUpRight, BarChart3, Boxes, BrainCircuit, ChevronRight, ClipboardList, Database, FlaskConical, House, Info, Menu, ScanLine, Settings2, Workflow, X } from 'lucide-react';
-import { type Dataset, type Model, type Repeated, pct, useApi } from './api';
+import { Activity, ArrowRight, ArrowUpRight, BarChart3, Box, BrainCircuit, ChevronRight, ClipboardList, Database, FlaskConical, House, Info, Menu, ScanLine, Settings2, Workflow, X } from 'lucide-react';
+import { type Dataset, type Model, type Repeated, mean, pct, useApi } from './api';
 import { Assessment, AssessmentResult, type SavedResult } from './assessment';
-import { WorkbookScores } from './findings';
+import { WorkbookScores, workbookSeries, signedDifference } from './findings';
 import { AccountPreview, Welcome } from './welcome';
 import { loadPreferences, savePreferences, Settings, type Preferences } from './preferences';
 import { type ClassicalStudy } from './classical';
 
 const Comparison = lazy(() => import('./research').then(module => ({ default: module.Comparison })));
-const CircuitExplorer = lazy(() => import('./research').then(module => ({ default: module.CircuitExplorer })));
+const CircuitExplorer = lazy(() => import('./circuit').then(module => ({ default: module.CircuitExplorer })));
 const Explainability = lazy(() => import('./research').then(module => ({ default: module.Explainability })));
 const Research = lazy(() => import('./research').then(module => ({ default: module.Research })));
 const ReliabilityAssessment = lazy(() => import('./reliability').then(module => ({ default: module.ReliabilityAssessment })));
@@ -35,25 +35,50 @@ function pageFor(path: string): Page | 'welcome' | 'login' | 'signup' {
 }
 
 const capabilities = [
-  { to: 'assessment', icon: ClipboardList, title: 'PCOS assessment', copy: 'Use a fictional profile to explore a saved model’s experimental classification.', tone: 'teal' },
-  { to: 'comparison', icon: BarChart3, title: 'Model comparison', copy: 'Compare classical RBF SVM and quantum QSVC on matched evaluation records.', tone: 'blue' },
-  { to: 'explainability', icon: BrainCircuit, title: 'Explainable AI', copy: 'Inspect which features influenced model performance across the dataset.', tone: 'teal' },
-  { to: 'circuit', icon: Workflow, title: 'Circuit explorer', copy: 'Inspect the Qiskit gates behind the quantum kernel.', tone: 'purple' },
+  { to: 'assessment', icon: ClipboardList, title: 'PCOS assessment', copy: 'Explore a fictional case with a saved model.' },
+  { to: 'reliability', icon: Activity, title: 'Reliability lab', copy: 'Test classification and abstention.' },
+  { to: 'comparison', icon: BarChart3, title: 'Matched comparisons', copy: 'Compare SVM and QSVC on shared records.' },
+  { to: 'explainability', icon: BrainCircuit, title: 'Feature importance', copy: 'See which inputs affected performance.' },
 ] as const;
 
-function HeroDiagram() {
-  return <div className="hero-visual" aria-hidden="true">
-    <div className="orbital orbit-one" /><div className="orbital orbit-two" />
-    <div className="diagram-card">
-      <div className="diagram-heading"><Workflow size={16} /> Hybrid model pipeline</div>
-      <div className="pipeline-input"><Database size={17} /> PCOS features</div>
-      <div className="pipeline-fork" />
-      <div className="pipeline-branches">
-        <div><Activity size={18} /><span>Classical ML</span></div>
-        <div><Workflow size={18} /><span>Quantum kernel</span></div>
-      </div>
-      <div className="pipeline-fork reverse" />
-      <div className="pipeline-output"><ScanLine size={17} /> Research interpretation</div>
+function FoldChart({ data }: { data: Repeated }) {
+  const [active, setActive] = useState<number | null>(null);
+  const series = workbookSeries(data);
+  if (!series) return <Notice>The study report lacks a matched fold score.</Notice>;
+  const scores = series.flatMap(s => s.scores);
+  const step = Math.max(.05, Math.ceil((Math.max(...scores) - Math.min(...scores)) / .15) * .05);
+  const low = Math.floor(Math.min(...scores) / step) * step;
+  const rows = Math.ceil((Math.max(...scores) - low) / step) || 1;
+  const x = (i: number) => 46 + 92 * i;
+  const y = (n: number) => 126 - (n - low) / (step * rows) * 110;
+  return <div className="fold-chart">
+    <div className="fold-title"><h2>Balanced accuracy</h2>
+      <button onClick={() => setActive(null)} aria-pressed={active == null}>Mean</button>
+    </div>
+    <div className="fold-plot"><svg viewBox="0 0 432 152" role="img" aria-label="Balanced accuracy of three QSVC methods by outer fold">
+      {Array.from({ length: rows + 1 }, (_, i) => {
+        const score = low + i * step;
+        return <g key={i}><text x="0" y={y(score) + 4}>{Math.round(score * 100)}%</text>
+          <line x1="46" x2="414" y1={y(score)} y2={y(score)} stroke="#414363" strokeDasharray="3 5" /></g>;
+      })}
+      {series.map((s, index) => <g key={s.label} className={'series s' + index}>
+        <polyline fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" points={s.scores.map((n, i) => x(i) + ',' + y(n)).join(' ')} />
+        {s.scores.map((n, i) => <circle key={i} cx={x(i)} cy={y(n)} r={active === i ? 5 : 3.4} fill="currentColor" stroke="#12162b" />)}
+      </g>)}
+      {data.folds.map((fold, i) => <text key={fold.fold} textAnchor="middle" x={x(i)} y="149">F{fold.fold}</text>)}
+    </svg>
+    <div className="fold-controls" role="group" aria-label="Inspect an outer fold">
+      {data.folds.map((fold, i) => <button key={fold.fold} aria-label={'Show outer fold ' + fold.fold}
+        aria-pressed={active === i} onClick={() => setActive(i)} onPointerEnter={e => {
+          if (e.pointerType === 'mouse') setActive(i);
+        }} />)}
+    </div>
+    </div>
+    <div className="fold-legend" aria-live="polite">
+      <p>{active == null ? 'Mean across five outer folds' : 'Outer fold ' + data.folds[active].fold}</p>
+      {series.map((s, i) => <div key={s.label} className={'s' + i}>
+        <span />{s.label}<strong>{pct(active == null ? mean(s.scores) : s.scores[active])}</strong>
+      </div>)}
     </div>
   </div>;
 }
@@ -68,72 +93,60 @@ function Home({ models }: { models: Model[] }) {
   const bestSymptoms = Object.entries(symptomModels).filter(([key]) => key !== 'Inner-selected family')
     .sort((a, b) => b[1].mean.balanced_accuracy - a[1].mean.balanced_accuracy)[0];
   return <>
-    <section className="hero">
-      <div className="hero-content">
-        <p className="hero-kicker"><span /> PCOS research platform</p>
-        <h1>Explore PCOS patterns through <em>hybrid quantum AI</em></h1>
-        <p>An interactive platform combining classical machine learning and quantum-kernel simulation to investigate PCOS-related patterns in biomedical data.</p>
+    <section className="overview">
+      <div className="overview-copy">
+        <p className="eyebrow"><FlaskConical size={16} /> Research workspace</p>
+        <h1>Explore PCOS patterns with <em>hybrid quantum AI</em></h1>
+        <p>Run a fictional assessment or inspect how classical models and simulated quantum kernels compare.</p>
         <div className="hero-actions">
           <a className="button primary" href="#assessment">Start Assessment <ArrowRight size={17} /></a>
-          <a className="button hero-secondary" href="#circuit"><Workflow size={16} /> Explore Quantum AI</a>
+          <a className="button secondary" href="#circuit"><Box size={17} /> Explore circuits</a>
         </div>
       </div>
-      <HeroDiagram />
+      {repeated.loading && <Loading />}
+      {repeated.error && <Notice retry={repeated.retry}>{repeated.error}</Notice>}
+      {repeated.data && <FoldChart data={repeated.data} />}
     </section>
     {data.loading && <Loading />}
     {data.error && <Notice retry={data.retry}>{data.error}</Notice>}
-    {data.data && <div className="metrics-grid home-metrics">
-      <Metric label="Dataset records" value={data.data.records} sub="Cleaned PCOS workbook" />
-      <Metric label="PCOS-positive labels" value={data.data.classes['1']} sub="Recorded diagnosis" />
-      <Metric label="PCOS-negative labels" value={data.data.classes['0']} sub="Recorded diagnosis" />
-      <Metric label="Saved benchmark experiments" value={models.length || '—'} sub="Classical ML and Qiskit QSVC" />
-    </div>}
-    <section className="section">
-      <div className="section-heading"><div><h2>Explore the platform</h2><p>Start with a fictional assessment or inspect the research behind it.</p></div></div>
-      <div className="module-grid">
-        {capabilities.map(({ to, icon: Icon, title, copy, tone }) => <a className="module-card" key={to} href={'#' + to}>
-          <span className={'module-icon ' + tone}><Icon size={21} /></span><ArrowUpRight size={16} className="module-arrow" />
-          <h3>{title}</h3><p>{copy}</p>
-        </a>)}
-      </div>
-    </section>
-    <section className="research-brief">
-      <div className="section-heading"><div><h2>Research milestones</h2><p>Each finding belongs to its own evaluation design.</p></div></div>
-      <div className="module-grid three-up">
-        <article className="panel"><p className="eyebrow">CLASSICAL OPTIMIZATION</p>
-          <h3>Symptom-only models</h3><p>{bestSymptoms ? `${pct(bestSymptoms[1].mean.balanced_accuracy)} mean balanced accuracy for ${bestSymptoms[0]} in nested CV.` : 'Restore the classical optimization report to view its findings.'}</p>
-          <ActionLink to="research/classical">View classical study</ActionLink></article>
-        <article className="panel"><p className="eyebrow">QUANTUM EVALUATION</p>
-          <h3>Matched QSVC</h3><p>Explore statevector results on shared features and records.</p><ActionLink to="comparison">Compare models</ActionLink></article>
-        <article className="panel"><p className="eyebrow">RELIABILITY STUDY</p>
-          <h3>Abstention policy</h3><p>{retained ? `${pct(retained.coverage)} observed coverage for full-symptom logistic regression at its 80% policy target.` : 'Restore the reliability report to view observed coverage.'}</p>
-          <ActionLink to="research/reliability">Explore reliability</ActionLink></article>
-      </div>
-    </section>
-    <section className="section panel">
-      <div className="section-heading"><div><h2>From inputs to research interpretation</h2>
-        <p>The platform shows the model, its evaluation context, and the limits of the evidence.</p></div></div>
-      <div className="workflow">
-        <div><ClipboardList /><strong>Fictional inputs</strong><span>Use the selected model’s fields.</span></div>
-        <ChevronRight className="workflow-arrow" />
-        <div><Boxes /><strong>Saved-model analysis</strong><span>Run the original preprocessing and classifier.</span></div>
-        <ChevronRight className="workflow-arrow" />
-        <div><ScanLine /><strong>Research interpretation</strong><span>Review the output and aggregate evidence.</span></div>
-      </div>
-    </section>
-    <section className="section panel">
-      <div className="section-heading"><div><h2>Full-workbook follow-up</h2><p>Evidence from the saved exploratory study.</p></div><ActionLink to="research">Research insights</ActionLink></div>
-      {repeated.loading && <Loading />}
-      {repeated.error && <Notice retry={repeated.retry}>{repeated.error}</Notice>}
-      {repeated.data && <WorkbookScores data={repeated.data} />}
-    </section>
+    {data.data && <section className="home-metrics" aria-label="Dataset and models">
+      <Metric label="Dataset records" value={data.data.records} />
+      <Metric label="PCOS-positive labels" value={data.data.classes['1']} />
+      <Metric label="PCOS-negative labels" value={data.data.classes['0']} />
+      <Metric label="Saved experiments" value={models.length || '—'} />
+    </section>}
+    <div className="workspace-tools">
+      <section><h2>Explore the platform</h2>
+        <div className="shortcuts">
+          {capabilities.map(({ to, icon: Icon, title, copy }) =>
+            <a key={to} href={'#' + to}><Icon /><div><h3>{title}</h3><p>{copy}</p></div><ArrowUpRight /></a>)}
+        </div>
+      </section>
+      <section className="milestones"><h2>Research findings</h2>
+        <article>
+          <ActionLink to="research/qamo">Full-workbook follow-up</ActionLink>
+          {repeated.data ? <p>Repeating inner validation changed mean balanced accuracy by {signedDifference(repeated.data)} percentage points. Fold results were mixed, with greater search cost. The workbook has informed earlier studies, so results are exploratory.</p> :
+            <p>Inspect the exploratory QSVC comparison across five paired folds.</p>}
+        </article>
+        <article>
+          <ActionLink to="research/classical">View classical study</ActionLink>
+          <p>{bestSymptoms ? `${pct(bestSymptoms[1].mean.balanced_accuracy)} mean balanced accuracy for symptom-only ${bestSymptoms[0]} in nested cross-validation.` :
+            classical.loading ? 'Loading the classical study…' : 'Restore the classical optimization report to view its findings.'}</p>
+        </article>
+        <article>
+          <ActionLink to="research/reliability">Explore reliability</ActionLink>
+          <p>{retained ? `${pct(retained.coverage)} observed coverage for full-symptom logistic regression at its 80% policy target.` :
+            reliability.loading ? 'Loading the reliability study…' : 'Restore the reliability report to view observed coverage.'}</p>
+        </article>
+      </section>
+    </div>
   </>;
 }
 
 function About() {
   const repeated = useApi<Repeated>('research/repeated');
   return <>
-    <Title title="About the project" description="SIH26139 · Hybrid Quantum Machine Learning Platform for Early Disease Detection" />
+    <Title title="About the project" description="Hybrid Quantum Machine Learning Platform for Early Disease Detection" />
     <section className="panel"><h2>Research question</h2>
       <p>How much classification performance can small, symptom-based feature sets retain, and how does a simulated quantum kernel compare with classical models under matched conditions?</p>
       <p>The workbook records historical PCOS labels. The platform investigates retrospective classification and is a research demonstration.</p>
@@ -202,12 +215,18 @@ function App() {
         event.preventDefault(); first?.focus();
       }
     };
+    const wide = matchMedia('(min-width: 821px)');
+    const resetDrawer = () => setMenu(false);
+    wide.addEventListener('change', resetDrawer);
     window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
+    return () => {
+      wide.removeEventListener('change', resetDrawer);
+      window.removeEventListener('keydown', close);
+    };
   }, [menu]);
   if (page === 'welcome') return <Welcome />;
   if (page === 'login' || page === 'signup') return <AccountPreview key={page} signup={page === 'signup'} />;
-  const initialTab = ({ classical: 'Classical optimization', reliability: 'Reliability' } as Record<string, string>)[path.split('/')[1]];
+  const initialTab = ({ classical: 'Classical optimization', reliability: 'Reliability', qamo: 'QAMO-FS analysis' } as Record<string, string>)[path.split('/')[1]];
   const activeName = navigation.find(([id]) => id === page)?.[1];
   const modelList = models.data ?? [];
   const sidebar = (items: typeof navigation[number][]) => items.map(([id, label, Icon]) =>
@@ -225,7 +244,7 @@ function App() {
         <p>Research</p>{sidebar(navigation.slice(4))}
       </nav>
       <div className="sidebar-footer"><span className="footer-symbol"><FlaskConical size={17} /></span>
-        <div><strong>SIH26139</strong><span>Research prototype</span></div></div>
+        <div><strong>CSE Mini-Project</strong><span>Research prototype</span></div></div>
     </aside>
     <div className="workspace" inert={menu}>
       <header className="topbar">
@@ -235,7 +254,7 @@ function App() {
         </div>
         <div className="top-status"><span />Research only</div>
       </header>
-      <main className="content" id="main-content" tabIndex={-1}>
+      <main key={page} className="content" id="main-content" tabIndex={-1}>
         {showModelStatus && models.error && <Notice retry={models.retry}>{models.error}</Notice>}
         <Suspense fallback={<Loading />}>
         {page === 'settings' && <Settings value={preferences} update={updatePreferences} />}

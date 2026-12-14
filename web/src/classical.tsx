@@ -29,13 +29,13 @@ export function ClassicalOptimization() {
     <label className="field"><span>Optimization scenario</span><select value={scenario} onChange={e => setScenario(e.target.value)}>
       <option value="symptoms">Symptom-only</option><option value="diagnostic_assisted">Diagnostic-assisted</option>
     </select></label>
-    <Chart label="Classical nested cross-validation metrics"><BarChart data={rows} layout="vertical" margin={{ right: 18 }}>
-      <CartesianGrid stroke="#dbe5eb" horizontal={false} />
+    <Chart height={rows.length * 42 + 94} label="Classical nested cross-validation metrics"><BarChart data={rows} layout="vertical" margin={{ right: 18 }}>
+      <CartesianGrid stroke="#30344b" horizontal={false} />
       <XAxis type="number" domain={[0, 1]} tickFormatter={n => Math.round(n * 100) + '%'} />
-      <YAxis type="category" width={110} dataKey="name" tick={{ fontSize: 10 }} />
+      <YAxis type="category" width={110} dataKey="name" interval={0} tick={{ fontSize: 11 }} />
       <Tooltip formatter={(n: number) => pct(n)} /><Legend />
-      <Bar isAnimationActive={false} dataKey="accuracy" name="Accuracy" fill="#087f76" />
-      <Bar isAnimationActive={false} dataKey="balanced" name="Balanced accuracy" fill="#7150c5" />
+      <Bar isAnimationActive={false} dataKey="accuracy" name="Accuracy" fill="#77dfd3" />
+      <Bar isAnimationActive={false} dataKey="balanced" name="Balanced accuracy" fill="#b099ff" />
     </BarChart></Chart>
     <div className="table-wrap" tabIndex={0}><table><thead><tr>{['Model', 'Accuracy', 'Balanced accuracy', 'Sensitivity', 'Specificity', 'Fold SD (balanced)', 'Fit (s)', 'Prediction (s)'].map(name => <th key={name} scope="col">{name}</th>)}</tr></thead>
       <tbody>{rows.map(row => <tr key={row.name}><th scope="row">{row.name}</th>
