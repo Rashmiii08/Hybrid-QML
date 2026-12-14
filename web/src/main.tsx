@@ -5,6 +5,7 @@ import { type Dataset, type Model, type Repeated, mean, pct, useApi } from './ap
 import { Assessment, AssessmentResult, type SavedResult } from './assessment';
 import { WorkbookScores, workbookSeries, signedDifference } from './findings';
 import { AccountPreview, Welcome } from './welcome';
+import { Terminology } from './terminology';
 import { loadPreferences, savePreferences, Settings, type Preferences } from './preferences';
 import { type ClassicalStudy } from './classical';
 
@@ -19,7 +20,7 @@ import './premium.css';
 import './review.css';
 
 const navigation = [
-  ['home', 'Command center', House], ['assessment', 'PCOS assessment', ClipboardList],
+  ['home', 'Command center', House], ['assessment', 'PMOS assessment', ClipboardList],
   ['results', 'Assessment results', ScanLine], ['reliability', 'Reliability assessment', Activity], ['comparison', 'Model comparison', BarChart3],
   ['circuit', 'Circuit explorer', Workflow], ['explainability', 'Explainable AI', BrainCircuit],
   ['research', 'Research insights', FlaskConical], ['about', 'About the project', Info], ['settings', 'Preferences', Settings2],
@@ -35,7 +36,7 @@ function pageFor(path: string): Page | 'welcome' | 'login' | 'signup' {
 }
 
 const capabilities = [
-  { to: 'assessment', icon: ClipboardList, title: 'PCOS assessment', copy: 'Explore a fictional case with a saved model.' },
+  { to: 'assessment', icon: ClipboardList, title: 'PMOS assessment', copy: 'Explore a fictional case with a saved model.' },
   { to: 'reliability', icon: Activity, title: 'Reliability lab', copy: 'Test classification and abstention.' },
   { to: 'comparison', icon: BarChart3, title: 'Matched comparisons', copy: 'Compare SVM and QSVC on shared records.' },
   { to: 'explainability', icon: BrainCircuit, title: 'Feature importance', copy: 'See which inputs affected performance.' },
@@ -96,8 +97,8 @@ function Home({ models }: { models: Model[] }) {
     <section className="overview">
       <div className="overview-copy">
         <p className="eyebrow"><FlaskConical size={16} /> Research workspace</p>
-        <h1>Explore PCOS patterns with <em>hybrid quantum AI</em></h1>
-        <p>Run a fictional assessment or inspect how classical models and simulated quantum kernels compare.</p>
+        <h1>Explore PMOS patterns with <em>hybrid quantum AI</em></h1>
+        <p>PMOS (formerly PCOS) research using the original PCOS dataset. Run a fictional assessment or compare saved models.</p>
         <div className="hero-actions">
           <a className="button primary" href="#assessment">Start Assessment <ArrowRight size={17} /></a>
           <a className="button secondary" href="#circuit"><Box size={17} /> Explore circuits</a>
@@ -147,6 +148,7 @@ function About() {
   const repeated = useApi<Repeated>('research/repeated');
   return <>
     <Title title="About the project" description="Hybrid Quantum Machine Learning Platform for Early Disease Detection" />
+    <Terminology />
     <section className="panel"><h2>Research question</h2>
       <p>How much classification performance can small, symptom-based feature sets retain, and how does a simulated quantum kernel compare with classical models under matched conditions?</p>
       <p>The workbook records historical PCOS labels. The platform investigates retrospective classification and is a research demonstration.</p>
@@ -250,7 +252,7 @@ function App() {
       <header className="topbar">
         <div className="breadcrumb">
           <button id="open-navigation" className="icon-button menu-toggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded={menu} onClick={() => setMenu(true)}><Menu size={22} /></button>
-          <span className="breadcrumb-root">PCOS research</span><ChevronRight size={14} /><strong>{activeName}</strong>
+          <span className="breadcrumb-root">PMOS research</span><ChevronRight size={14} /><strong>{activeName}</strong>
         </div>
         <div className="top-status"><span />Research only</div>
       </header>
@@ -269,7 +271,7 @@ function App() {
         {page === 'research' && <Research key={path} initialTab={initialTab} models={modelList} />}
         {page === 'about' && <About />}
         </Suspense>
-        <footer className="content-footer"><strong>Qureva AI</strong><span>Hybrid Quantum-Classical Intelligence for PCOS Research</span></footer>
+        <footer className="content-footer"><strong>Qureva AI</strong><span>Hybrid Quantum-Classical Intelligence for PMOS Research</span></footer>
       </main>
     </div>
   </div>;

@@ -5,7 +5,7 @@ test('renders the saved findings and supports mobile navigation', async ({ page 
   for (const width of [390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/#home');
-    await expect(page.getByRole('heading', { name: /Explore PCOS patterns/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Explore PMOS patterns/ })).toBeVisible();
     await expect(page.getByText('81.69%', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
@@ -33,7 +33,7 @@ test('runs both real saved model types with fictional inputs', async ({ page, re
     await page.getByRole('button', { name: 'Next' }).click();
     await page.getByRole('button', { name: 'Run analysis' }).click();
     await expect(page.getByRole('heading', { name: /PCOS-(positive|negative) class/ })).toBeVisible();
-    await expect(page.getByText(/cannot confirm or rule out PCOS/)).toBeVisible();
+    await expect(page.getByText(/cannot confirm or rule out PMOS/)).toBeVisible();
     await page.getByRole('link', { name: 'Return to assessment' }).click();
   }
 });

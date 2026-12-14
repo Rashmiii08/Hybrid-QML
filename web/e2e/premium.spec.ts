@@ -4,7 +4,7 @@ test('welcome and account previews lead into the guest workspace', async ({ page
   const outgoing: string[] = [];
   page.on('request', req => { if (req.method() === 'POST') outgoing.push(req.url()); });
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: /New perspectives on PCOS research/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /New perspectives on PMOS research/ })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Explore Qureva AI' })).toHaveAttribute('href', '#home');
   await page.getByRole('link', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Sign in preview' })).toBeVisible();
@@ -13,7 +13,7 @@ test('welcome and account previews lead into the guest workspace', async ({ page
   await expect(page.getByRole('heading', { name: 'Sign up preview' })).toBeVisible();
   await expect(page.getByLabel('Confirm password')).toBeDisabled();
   await page.getByRole('main').getByRole('link', { name: 'Continue as Guest' }).click();
-  await expect(page.getByRole('heading', { name: /Explore PCOS patterns/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Explore PMOS patterns/ })).toBeVisible();
   expect(outgoing).toEqual([]);
 });
 

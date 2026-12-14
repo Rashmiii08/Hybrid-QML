@@ -1,4 +1,10 @@
-# SIH26139 final demonstration
+# Qureva AI CSE Mini-Project demonstration
+
+Introduce the case study as **PMOS (formerly PCOS)**, expanded as
+**Polyendocrine Metabolic Ovarian Syndrome**. The original PCOS dataset and
+saved model class labels retain their historical name. This demo classifies
+historical labels using saved models and has no validated clinical use.
+[Terminology and research provenance](../README.md#terminology-and-research-provenance)
 
 ## Prepare the laptop
 
@@ -30,12 +36,13 @@ reports supply the research charts. The dashboard does not train at startup.
 
 ## Walk through the six pages
 
-1. **Overview.** Introduce SIH26139 as retrospective classification of recorded
-   PCOS labels. Show the 541 records and the three full-workbook results.
+1. **Overview.** Introduce Qureva AI as a CSE Mini-Project for PMOS (formerly
+   PCOS) research using the original PCOS dataset. Show the 541 records and
+   the three full-workbook results.
 2. **Dataset Explorer.** Show class counts, missing values and the correlation
    view. Explain that identifiers are excluded and AMH and ultrasound are
    reserved for diagnostic-assisted experiments.
-3. **PCOS Prediction.** Select a symptom-based logistic regression experiment.
+3. **PMOS Prediction.** Select a symptom-based logistic regression experiment.
    Tick **Fill a fictional symptom example**, submit, and show the selected
    experiment's held-out metrics. Switch to a symptom QSVC experiment and
    repeat with the fictional example. A blank input uses training-fitted

@@ -24,7 +24,7 @@ test('classifies and abstains using the verified saved policy on mobile', async 
   await expect(page.getByRole('heading', { name: 'Abstained · no class assigned' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.getByRole('link', { name: 'Original assessment', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'PCOS assessment', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'PMOS assessment', exact: true })).toBeVisible();
 });
 
 test('does not enable live decisions when the bundle is unavailable', async ({ page }) => {

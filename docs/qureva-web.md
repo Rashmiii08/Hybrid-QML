@@ -1,8 +1,24 @@
 # Qureva AI web demonstration
 
-Qureva AI is a CSE mini-project using saved PCOS experiments. The assessment
-operates on fictional examples, and the research views show aggregated evidence
-from a previously studied workbook.
+Qureva AI is a CSE Mini-Project for PMOS (formerly PCOS) research using the
+original PCOS dataset. PMOS expands to Polyendocrine Metabolic Ovarian Syndrome.
+The assessment operates on fictional examples, and the research views show
+aggregated evidence from a previously studied workbook.
+
+## Terminology verification
+
+The project owner supplied the new name, May 12, 2026 announcement date and
+Endocrine Society and ASRM links for this update. The Cloud environment blocked
+access to both source websites during implementation, so their contents and
+the date were not independently verified in this workspace. The README links
+to both supplied sources. [Terminology and research provenance](../README.md#terminology-and-research-provenance)
+
+Current navigation and disease descriptions use PMOS. Saved model outputs and
+historical dataset labels retain PCOS, with explanations beside the results.
+The existing Python modules, API endpoints and schemas, target column,
+experiment identifiers, environment variables and artifact paths keep their
+original names. The naming update changes no model predictions, metrics,
+diagnostic criteria or claims of clinical validity.
 
 ## Windows setup
 
@@ -150,7 +166,7 @@ layout and reduced-motion choices in the browser.
   The CSS 3D and flat layouts share one set of controls. They reserve room
   for connectors, so the visual column count may exceed the reported depth.
   Inspecting a gate only changes the view.
-- In **PCOS assessment**, select a symptom model and choose **Try a fictional
+- In **PMOS assessment**, select a symptom model and choose **Try a fictional
   example**. Review the fields, run the saved model and inspect the result.
   Use **Return to assessment** to edit those inputs. In **Reliability
   assessment**, run both fixed examples and compare the outcomes with
@@ -171,7 +187,7 @@ installed. Restore the trusted run folders listed above before the full demo.
 
 ```powershell
 git fetch origin
-git switch feature/qureva-3d-experience
+git switch feature/qureva-pmos-terminology
 if (-not (Test-Path .\.venv\Scripts\python.exe)) { py -3.12 -m venv .venv }
 .\.venv\Scripts\python.exe -m pip install -r requirements-web.txt
 .\.venv\Scripts\python.exe -m uvicorn pcos.api:app --host 127.0.0.1 --port 8765

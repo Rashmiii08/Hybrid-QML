@@ -31,7 +31,7 @@ RUN = Path(os.environ.get("PCOS_RUN_DIR", "runs/pcos"))
 QAMO = Path(os.environ.get("PCOS_QAMO_DIR", "runs/pcos_qamo_fs"))
 QAMO_REPEATED = Path(os.environ.get("PCOS_QAMO_REPEATED_DIR", "runs/pcos_qamo_repeated_cv"))
 STUDY = Path(os.environ.get("PCOS_STUDY_DIR", "runs/pcos_qsvc_study"))
-st.set_page_config(page_title="PCOS Research Lab", layout="wide")
+st.set_page_config(page_title="Qureva AI · PMOS Research", layout="wide")
 st.markdown("""
 <style>
 .block-container {max-width: 1216px; padding-top: 3rem; padding-bottom: 3rem;}
@@ -86,12 +86,16 @@ def run_label(row):
 
 def overview(report, repeated):
     st.markdown(f"""
-    <div class="hero"><p class="eyebrow">SIH26139 · PCOS Research Lab</p>
+    <div class="hero"><p class="eyebrow">Qureva AI · PMOS (formerly PCOS)</p>
     <h1>{TITLE}</h1>
-    <p>A feature-efficiency study for PCOS classification.</p></div>
+    <p>PMOS (formerly PCOS) research using the original PCOS dataset.</p></div>
     """, unsafe_allow_html=True)
     st.write("Compare classical classifiers and Qiskit quantum simulation across symptom and clinical feature sets.")
     st.caption("Educational research prototype. The study classifies recorded PCOS labels. Clinical use and prospective early detection require separate validation.")
+    with st.expander("PMOS terminology · About the name change"):
+        st.write("Polyendocrine Metabolic Ovarian Syndrome (PMOS), formerly Polycystic Ovary Syndrome (PCOS), was announced on May 12, 2026. The updated name better reflects the condition's endocrine, metabolic and ovarian characteristics. It refers to the same condition.")
+        st.write("This terminology update does not establish new diagnostic criteria or clinical validation. The saved models and results use historical PCOS labels.")
+        st.markdown("[Endocrine Society](https://www.endocrine.org/news-and-advocacy/news-room/2026/pcos-name-change) · [ASRM](https://www.asrm.org/news-and-events/asrm-news/latest-news/may-27-2026-pcos-is-now-pmos-understanding-the-name-change/)")
     if report:
         data, results = report["data"], report["results"]
         tiles = st.columns(4)
@@ -238,8 +242,8 @@ def input_label(name):
 
 
 def prediction(report):
-    st.title("PCOS Prediction")
-    st.caption("Research demonstration only. Use fictional inputs and omit personal identifiers. Results cannot confirm or rule out PCOS.")
+    st.title("PMOS Prediction")
+    st.caption("Research demonstration only. Use fictional inputs and omit personal identifiers. Results cannot confirm or rule out PMOS. Saved model outputs retain historical PCOS labels.")
     rows = {r["artifact"]: r for r in report["results"]}
     if not rows:
         st.info("Train a model to explore experimental predictions.")
@@ -298,7 +302,7 @@ def prediction(report):
             st.error("Prediction failed. Check that the model and report came from the same saved run.")
         else:
             st.success(f"Experimental model output: {'PCOS-positive' if label else 'PCOS-negative'}")
-            st.caption("Experimental classification of a fictional example. The output cannot confirm or rule out PCOS. Unknown values use training-derived imputation.")
+            st.caption("Experimental classification of a fictional example using the historical PCOS label. The output cannot confirm or rule out PMOS. Unknown values use training-derived imputation.")
             outside = [
                 name for name, value in inputs.items()
                 if value is not None and (bounds := bundle["observed_range"][name])
@@ -636,9 +640,10 @@ def research(report, repeated):
     st.write("The cohort is retrospective. External validation, prospective outcomes, model calibration, and hardware-noise experiments are future work. Exact statevector timings describe this simulator and machine.")
 
 
-st.sidebar.title("PCOS Research Lab")
-st.sidebar.caption("SIH26139 · Research prototype")
-page = st.sidebar.radio("Navigation", PAGES, label_visibility="collapsed")
+st.sidebar.title("Qureva AI")
+st.sidebar.caption("PMOS research · CSE Mini-Project")
+page = st.sidebar.radio("Navigation", PAGES, label_visibility="collapsed",
+                        format_func=lambda name: "PMOS Prediction" if name == "PCOS Prediction" else name)
 try:
     report = read_saved_report(RUN)
     if not {"data", "results", "failures"} <= report.keys():
@@ -660,6 +665,6 @@ elif report:
     else:
         {"Dataset Explorer": explore, "PCOS Prediction": prediction, "Explainable AI": explain}[page](report)
 else:
-    st.title(page)
+    st.title("PMOS Prediction" if page == "PCOS Prediction" else page)
 if not report:
     st.info("Restore the original report.json and model files in runs/pcos, or set PCOS_RUN_DIR to your saved run. Train only if you need to recreate missing artifacts. See the README.")

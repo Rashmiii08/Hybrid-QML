@@ -119,6 +119,7 @@ function Benchmarks({ models, quantum }: { models: Model[]; quantum: boolean }) 
         rows={rows.map(m => [m.model, m.features.length, m.train_count, m.test_count, pct(m.metrics.accuracy),
           pct(m.metrics.balanced_accuracy), pct(m.metrics.sensitivity), pct(m.metrics.specificity), m.metrics.f1.toFixed(3)])} />
       {selected && <><ModelSelect models={rows} value={selected.id} onChange={setId} label="Confusion matrix experiment" />
+        <p className="muted">The confusion matrix retains the original PCOS dataset labels.</p>
         <Table headings={['Observed / predicted', 'PCOS-negative', 'PCOS-positive']} rows={selected.confusion_matrix.map((r, i) =>
           [i === 0 ? 'PCOS-negative' : 'PCOS-positive', ...r])} /></>}
     </> : <Notice>No saved results in this scenario.</Notice>}
@@ -188,7 +189,7 @@ export function Research({ models, initialTab }: { models: Model[]; initialTab?:
   const qamo = useApi<Qamo>(tab === 'Feature selection' ? 'research/qamo' : null);
   const repeated = useApi<Repeated>(tab === 'QAMO-FS analysis' || tab === 'Computational efficiency' ? 'research/repeated' : null);
   return <>
-    <Title title="Research & model insights" description="Review dataset evidence, saved results, and the limits of each experiment." />
+    <Title title="Research & model insights" description="PMOS research using the original PCOS dataset. Review saved results and the limits of each experiment." />
     <div className="tabs" role="group" aria-label="Research views">
       {tabs.map(name => <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}
     </div>

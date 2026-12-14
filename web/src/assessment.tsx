@@ -105,7 +105,7 @@ export function Assessment({ models, draft, onResult }: { models: Model[]; draft
     } finally { active.current = null; if (!controller.signal.aborted) setBusy(false); }
   }
   return <>
-    <Title title="PCOS assessment" description="Choose a saved research model and enter fictional values only." />
+    <Title title="PMOS assessment" description="Use a model trained on historical PCOS labels. Enter fictional values only." />
     <div className="assessment-layout">
       <aside className="panel step-panel" aria-label="Assessment progress"><ol>
         {steps.map((name, i) => <li className={'step ' + (step === i ? 'active' : i < step ? 'complete' : '')} key={name} aria-current={step === i ? 'step' : undefined}>
@@ -168,10 +168,10 @@ export function AssessmentResult({ result }: { result: SavedResult | null }) {
   return <>
     <Title title="Assessment results" description="Step 5 of 5 · Saved-model output for a fictional example." />
     <section className="panel result-banner prediction"><FlaskConical size={28} /><div>
-      <p className="muted">Experimental classification</p><h2>{result.output.experimental_class}</h2>
+      <p className="muted">Experimental classification · historical PCOS label</p><h2>{result.output.experimental_class}</h2>
       <p>{result.model.model} · {scenarioName[result.model.scenario]} · {result.model.features.length} inputs</p>
     </div></section>
-    <Notice>The output cannot confirm or rule out PCOS. The model was evaluated on historical records and has no validated clinical use.</Notice>
+    <Notice>The output cannot confirm or rule out PMOS. The saved model uses historical PCOS labels and has no validated clinical use.</Notice>
     {result.output.outside_observed_range.length > 0 && <Notice>Outside the saved training range: {result.output.outside_observed_range.map(name => result.fields.find(f => f.name === name)?.label ?? name).join(', ')}.</Notice>}
     <div className="hero-actions results-actions">
       <a className="button primary" href="#assessment/review"><ArrowLeft size={16} /> Return to assessment</a>

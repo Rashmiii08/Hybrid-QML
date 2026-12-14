@@ -163,7 +163,7 @@ export function ReliabilityAssessment() {
         {catalog.error && <Notice retry={catalog.retry}>{catalog.error}</Notice>}
         {catalog.data && example && <>
           <h2>Fictional profile</h2>
-          <p>Calibrated full-symptom logistic regression · study fold {catalog.data.fold}</p>
+          <p>Calibrated full-symptom logistic regression · study fold {catalog.data.fold} · historical PCOS labels</p>
           <label className="field"><span>Example</span><select aria-label="Example" disabled={busy} value={selected}
             onChange={e => { setSelected(e.target.value); setResult(null); setError(''); }}>
             {catalog.data.examples.map(item => <option key={item.id} value={item.id}>
@@ -191,7 +191,7 @@ export function ReliabilityAssessment() {
             </div>)}</dl>
             <p className="muted">Omitted fields are unknown and use the pipeline’s saved preprocessing.</p>
           </details>
-          <p className="muted">Fictional examples only. This research demo cannot confirm or rule out PCOS.</p>
+          <p className="muted">Fictional examples only. This research demo cannot confirm or rule out PMOS.</p>
           {catalog.data.policy_version && <p className="policy-meta">Policy <code>{catalog.data.policy_version}</code></p>}
         </>}
       </section>

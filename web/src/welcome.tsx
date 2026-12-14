@@ -4,6 +4,7 @@ import {
   Menu, Move3D, Pause, Play, RotateCcw, ShieldCheck, X,
 } from 'lucide-react';
 import { Brand } from './ui';
+import { Terminology } from './terminology';
 import { loadPreferences } from './preferences';
 import type { mountSculpture } from './sculpture';
 import './landing.css';
@@ -88,8 +89,8 @@ export function Welcome() {
       <section className="stage">
         <div className="stage-copy">
           <p className="kicker"><Atom size={18} /> Hybrid quantum machine learning</p>
-          <h1>New perspectives<br /> on <em>PCOS research.</em></h1>
-          <p className="intro">Explore how classical machine learning and simulated quantum kernels classify PCOS records and handle uncertainty.</p>
+          <h1>New perspectives<br /> on <em>PMOS research.</em></h1>
+          <p className="intro">Explore PMOS (formerly PCOS) research using the original PCOS dataset, classical machine learning and simulated quantum kernels.</p>
           <div className="stage-actions">
             <a className="launch" href="#home">Explore Qureva AI <ArrowRight size={18} /></a>
             <a href="#research"><BookOpen size={18} /> View research</a>
@@ -108,6 +109,7 @@ export function Welcome() {
             <div><h2>{title}</h2><p>{description}</p></div><ArrowUpRight size={18} />
           </a>)}
       </section>
+      <Terminology />
       <section className="method">
         <div><p className="kicker"><FlaskConical size={17} /> Research methodology</p>
           <h2>What can a model tell us?</h2>
@@ -121,7 +123,7 @@ export function Welcome() {
         </div>
       </section>
     </main>
-    <footer><Brand /><p>Research prototype · Use fictional examples only. Model outputs cannot confirm or rule out PCOS.</p></footer>
+    <footer><Brand /><p>Research prototype · Use fictional examples only. Model outputs cannot confirm or rule out PMOS.</p></footer>
   </div>;
 }
 

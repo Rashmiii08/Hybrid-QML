@@ -1,12 +1,28 @@
 # Hybrid Quantum Machine Learning Platform for Early Disease Detection
 
-**SIH26139 · PCOS case study**
+**Qureva AI · CSE Mini-Project · PMOS (formerly PCOS) case study**
 
-An undergraduate research platform for retrospective classification of recorded polycystic ovary syndrome (PCOS) labels. Compare classical models and a genuine Qiskit fidelity-kernel QSVC on small feature budgets. The project title reflects the challenge. Prospective early detection and clinical use require independent validation.
+An undergraduate research platform for PMOS (formerly PCOS) research using the original PCOS dataset. Compare classical models and a Qiskit fidelity-kernel QSVC on small feature budgets. The saved models classify historical PCOS labels. Prospective early detection and clinical use require independent validation.
 
-## Problem statement and objectives
+## Terminology and research provenance
 
-SIH26139 calls for biomedical preprocessing, classical and quantum learning, comparative evaluation, and explainable predictions.
+Qureva AI uses **Polyendocrine Metabolic Ovarian Syndrome (PMOS)**, formerly
+**Polycystic Ovary Syndrome (PCOS)**. The terminology announcement dated
+May 12, 2026 describes the condition's endocrine, metabolic and ovarian
+characteristics more fully. The name refers to the same condition and does
+not establish new diagnostic criteria or clinical validation of this project.
+[Endocrine Society announcement](https://www.endocrine.org/news-and-advocacy/news-room/2026/pcos-name-change) · [ASRM explanation](https://www.asrm.org/news-and-events/asrm-news/latest-news/may-27-2026-pcos-is-now-pmos-understanding-the-name-change/)
+
+The interface uses PMOS for current descriptions. PCOS remains in historical
+dataset references, model class labels, published study names and experiment
+records. The models use the original PCOS-labeled workbook. This terminology
+update adds no newly collected dataset and requires no retraining. The Python
+package, target column, artifact paths and API contracts keep their existing
+names. [Implementation and source-verification note](docs/qureva-web.md#terminology-verification)
+
+## Project objectives
+
+The project investigates biomedical preprocessing, classical and quantum learning, comparative evaluation, and explainable predictions.
 
 1. **Develop a Hybrid Quantum-Classical ML Platform** — Combine classical machine learning with quantum-enhanced models for early disease-risk prediction.
 2. **Preprocess and Optimize Biomedical Data** — Perform data preprocessing, feature selection and dimensionality reduction to prepare data for quantum models.
