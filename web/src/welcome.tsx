@@ -1,44 +1,124 @@
-import { ArrowRight, Atom, ClipboardCheck, FlaskConical, LockKeyhole, ShieldCheck } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowRight, ArrowUpRight, Atom, BookOpen, Box, ClipboardCheck, FlaskConical, LockKeyhole,
+  Menu, Move3D, Pause, Play, RotateCcw, ShieldCheck, X,
+} from 'lucide-react';
 import { Brand } from './ui';
+import { loadPreferences } from './preferences';
+import type { mountSculpture } from './sculpture';
+import './landing.css';
+
+function Sculpture() {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const scene = useRef<ReturnType<typeof mountSculpture> | null>(null);
+  const [ready, setReady] = useState(false);
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    const element = canvas.current!;
+    const media = matchMedia('(prefers-reduced-motion: reduce)');
+    let disposed = false;
+    const stop = () => {
+      scene.current?.dispose();
+      scene.current = null;
+      setReady(false);
+    };
+    async function start() {
+      if (media.matches || loadPreferences().reduced) return stop();
+      try {
+        const context = element.getContext('webgl2', { alpha: true, antialias: true });
+        if (!context) return;
+        const { mountSculpture } = await import('./sculpture');
+        if (disposed || media.matches || context.isContextLost()) return;
+        scene.current = mountSculpture(element, context);
+        setPaused(false);
+        setReady(true);
+      } catch {
+        stop();
+      }
+    }
+    start();
+    media.addEventListener('change', start);
+    element.addEventListener('webglcontextlost', stop);
+    return () => {
+      disposed = true;
+      media.removeEventListener('change', start);
+      element.removeEventListener('webglcontextlost', stop);
+      scene.current?.dispose();
+    };
+  }, []);
+  return <figure className={'sculpture' + (ready ? ' interactive' : '')} aria-label="Abstract intertwined filaments representing classical and quantum research">
+    <canvas ref={canvas} aria-hidden="true" />
+    {ready && <figcaption>
+      <span><Move3D size={16} /> Drag to rotate</span>
+      <button type="button" aria-label={paused ? 'Resume rotation' : 'Pause rotation'} onClick={() => {
+        scene.current?.pause(!paused);
+        setPaused(!paused);
+      }}>{paused ? <Play /> : <Pause />}</button>
+      <button type="button" aria-label="Reset orientation" onClick={() => scene.current?.reset()}><RotateCcw /></button>
+    </figcaption>}
+  </figure>;
+}
 
 export function Welcome() {
-  return <div className="welcome">
-    <header className="welcome-nav">
+  const [menu, setMenu] = useState(false);
+  return <div className="landing">
+    <header className="landing-nav" onKeyDown={event => {
+      if (event.key === 'Escape') {
+        setMenu(false);
+        document.getElementById('landing-toggle')?.focus();
+      }
+    }}>
       <Brand />
-      <nav aria-label="Welcome navigation">
+      <nav aria-label="Welcome navigation" id="landing-links" className={menu ? 'expanded' : ''}>
+        <a href="#welcome" onClick={() => setMenu(false)} aria-current="page">Overview</a>
+        <a href="#assessment">Assessment</a>
+        <a href="#circuit">Circuit explorer</a>
         <a href="#research">Research</a>
-        <a href="#about">Methodology</a>
-        <a className="button secondary" href="#login">Sign in</a>
       </nav>
+      <div className="landing-account">
+        <a href="#login">Sign in</a>
+        <a href="#home" className="guest">Guest access <ArrowUpRight size={16} /></a>
+        <button id="landing-toggle" aria-label={menu ? 'Close menu' : 'Open menu'} aria-controls="landing-links" aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>
+      </div>
     </header>
-    <main id="main-content" tabIndex={-1} className="welcome-main">
-      <section className="welcome-hero">
-        <div className="welcome-copy">
-          <p className="eyebrow"><span /> SIH26139 · RESEARCH PROTOTYPE</p>
-          <h1>New perspectives<br className="desktop-break" /> on <em>PCOS research.</em></h1>
-          <p className="welcome-description">Explore how classical machine learning, simulated quantum kernels, and uncertainty-aware models classify historical PCOS records.</p>
-          <div className="hero-actions">
-            <a className="button primary" href="#home">Explore Qureva AI <ArrowRight size={17} /></a>
-            <a className="button secondary" href="#research">View Research</a>
+    <main id="main-content" tabIndex={-1}>
+      <section className="stage">
+        <div className="stage-copy">
+          <p className="kicker"><Atom size={18} /> Hybrid quantum machine learning</p>
+          <h1>New perspectives<br /> on <em>PCOS research.</em></h1>
+          <p className="intro">Explore how classical machine learning and simulated quantum kernels classify PCOS records and handle uncertainty.</p>
+          <div className="stage-actions">
+            <a className="launch" href="#home">Explore Qureva AI <ArrowRight size={18} /></a>
+            <a href="#research"><BookOpen size={18} /> View research</a>
           </div>
         </div>
-        <figure className="welcome-art">
-          <div className="art-image" aria-hidden="true" />
-          <figcaption><Atom size={17} /> Classical ML <span>+</span> quantum simulation</figcaption>
-        </figure>
+        <Sculpture />
       </section>
-      <section className="welcome-explore" aria-labelledby="welcome-explore-title">
-        <p className="eyebrow">INSIDE THE WORKSPACE</p>
-        <h2 id="welcome-explore-title">Follow the evidence.</h2>
-        <div className="welcome-features">
-          <a href="#assessment"><ClipboardCheck /><div><h3>Guided assessment</h3><p>Run a saved model with fictional inputs.</p></div><ArrowRight size={17} /></a>
-          <a href="#circuit"><Atom /><div><h3>Quantum circuits</h3><p>Inspect the gates behind the feature map.</p></div><ArrowRight size={17} /></a>
-          <a href="#reliability"><ShieldCheck /><div><h3>Reliability study</h3><p>See why a model can decline to classify.</p></div><ArrowRight size={17} /></a>
+      <section className="destinations" aria-label="Workspace highlights">
+        {[
+          { to: 'assessment', icon: ClipboardCheck, title: 'Guided assessment', description: 'Test saved models with fictional inputs.' },
+          { to: 'circuit', icon: Box, title: 'Circuit explorer', description: 'Inspect real Qiskit gates in 3D.' },
+          { to: 'reliability', icon: ShieldCheck, title: 'Reliability lab', description: 'See when a model abstains.' },
+        ].map(({ to, icon: Icon, title, description }) =>
+          <a key={to} href={'#' + to}>
+            <span className="portal-icon"><Icon size={25} /></span>
+            <div><h2>{title}</h2><p>{description}</p></div><ArrowUpRight size={18} />
+          </a>)}
+      </section>
+      <section className="method">
+        <div><p className="kicker"><FlaskConical size={17} /> Research methodology</p>
+          <h2>What can a model tell us?</h2>
+          <p>Follow a fictional case from its inputs to an experimental classification. Review the evidence behind each method and the limits of the comparison.</p>
+          <a href="#about">About the project <ArrowRight size={17} /></a>
+        </div>
+        <div className="method-links">
+          <a href="#comparison"><h3>Compare matched models</h3><ArrowUpRight /><p>How does an RBF SVM compare with QSVC on the same records and features?</p></a>
+          <a href="#explainability"><h3>Explore feature importance</h3><ArrowUpRight /><p>Which inputs affected performance when researchers shuffled their values?</p></a>
+          <a href="#research/reliability"><h3>Understand coverage</h3><ArrowUpRight /><p>How does accuracy change when the classifier can leave uncertain cases undecided?</p></a>
         </div>
       </section>
-      <div className="welcome-note"><FlaskConical size={17} /> Built for research and education. Use fictional examples only. Model outputs cannot confirm or rule out PCOS.</div>
     </main>
-    <footer className="welcome-footer"><Brand /><span>Hybrid Quantum-Classical PCOS Research · SIH26139</span><a href="#about">About the project</a></footer>
+    <footer><Brand /><p>Research prototype · Use fictional examples only. Model outputs cannot confirm or rule out PCOS.</p></footer>
   </div>;
 }
 
