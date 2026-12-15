@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, ArrowRight, ArrowUpRight, BarChart3, Box, BrainCircuit, ChevronRight, ClipboardList, Database, FlaskConical, House, Info, Menu, ScanLine, Settings2, UserRound, Workflow, X } from 'lucide-react';
+import { Activity, ArrowRight, ArrowUpRight, BarChart3, Box, BrainCircuit, ChevronRight, ClipboardList, Database, FlaskConical, History, House, Info, Menu, ScanLine, Settings2, UserRound, Workflow, X } from 'lucide-react';
 import { type Dataset, type Model, type Repeated, mean, pct, useApi } from './api';
 import { Assessment, AssessmentResult, type SavedResult } from './assessment';
 import { WorkbookScores, workbookSeries, signedDifference } from './findings';
@@ -16,6 +16,7 @@ const CircuitExplorer = lazy(() => import('./circuit').then(module => ({ default
 const Explainability = lazy(() => import('./research').then(module => ({ default: module.Explainability })));
 const Research = lazy(() => import('./research').then(module => ({ default: module.Research })));
 const ReliabilityAssessment = lazy(() => import('./reliability').then(module => ({ default: module.ReliabilityAssessment })));
+const AssessmentHistory = lazy(() => import('./history').then(module => ({ default: module.AssessmentHistory })));
 import { ActionLink, Brand, Loading, Metric, Notice, Title } from './ui';
 import './style.css';
 import './premium.css';
@@ -31,8 +32,9 @@ const researchNav = [
   ['research', 'Research insights', FlaskConical], ['about', 'About the project', Info],
 ] as const;
 const profileNav = ['profile', 'Profile', UserRound] as const;
+const historyNav = ['history', 'My Assessments', History] as const;
 const settingsNav = ['settings', 'Preferences', Settings2] as const;
-const navigation = [...workspaceNav, ...researchNav, profileNav, settingsNav];
+const navigation = [...workspaceNav, ...researchNav, profileNav, historyNav, settingsNav];
 type Page = (typeof navigation)[number][0];
 function route() {
   return location.hash.replace(/^#\/?/, '') || 'welcome';
@@ -198,8 +200,9 @@ function App() {
     setMenu(false);
     requestAnimationFrame(() => document.getElementById('open-navigation')?.focus());
   };
-  const [result, setResult] = useState<SavedResult | null>(null);
-  useEffect(() => { setResult(null); }, [session.user?.email]);
+  const [completed, setCompleted] = useState<{ scope: string | null; result: SavedResult } | null>(null);
+  const result = completed?.scope === session.csrfToken ? completed.result : null;
+  useEffect(() => { setCompleted(null); }, [session.csrfToken]);
   const models = useApi<Model[]>(['home', 'assessment', 'explainability', 'circuit', 'research'].includes(page) ? 'models' : null);
   useEffect(() => {
     document.documentElement.dataset.density = preferences.compact ? 'compact' : 'comfortable';
@@ -257,6 +260,7 @@ function App() {
         <p>Workspace</p>{sidebar(workspaceNav)}
         <p>Research</p>{sidebar(researchNav)}
         <p>Account</p>
+        {sidebar([historyNav])}
         {session.user || page === 'profile' ? sidebar([profileNav]) :
           <a href="#login"><UserRound size={17} /> Sign in</a>}
         {sidebar([settingsNav])}
@@ -279,9 +283,13 @@ function App() {
         {page === 'settings' && <Settings value={preferences} update={updatePreferences} />}
         {page === 'home' && <Home models={modelList} />}
         {page === 'assessment' && (models.loading ? <Loading /> :
-          <Assessment models={modelList} draft={path === "assessment/review" ? result : null} onResult={value => { setResult(value); location.hash = 'results'; }} />)}
-        {page === 'reliability' && <ReliabilityAssessment />}
-        {page === 'results' && <AssessmentResult result={result} />}
+          <Assessment key={session.csrfToken ?? 'guest'} models={modelList} csrfToken={session.csrfToken}
+            draft={path === "assessment/review" ? result : null} onResult={value => {
+              setCompleted({ scope: session.csrfToken, result: value }); location.hash = 'results';
+            }} />)}
+        {page === 'reliability' && <ReliabilityAssessment key={session.csrfToken ?? 'guest'} csrfToken={session.csrfToken} />}
+        {page === 'results' && <AssessmentResult result={result} csrfToken={session.csrfToken} />}
+        {page === 'history' && <AssessmentHistory key={session.csrfToken ?? 'guest'} session={session} id={path.split('/')[1]} />}
         {page === 'comparison' && <Comparison />}
         {page === 'circuit' && <CircuitExplorer models={modelList} />}
         {page === 'explainability' && <Explainability models={modelList} />}

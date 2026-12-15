@@ -141,8 +141,10 @@ research prototype for fictional examples.
 
 **Guest access** opens the full PMOS research workspace. For an optional local
 account, choose **Sign in → Create account**. Open **Profile** to view the
-display name and email, change the password or sign out. Accounts never store
-assessment inputs or results. See [account storage and session behavior](docs/qureva-web.md#accounts-and-guest-access).
+display name and email, change the password or sign out. Choose
+**Save Demo Assessment** to keep an exact fictional result in **My Assessments**
+across sessions. [Assessment storage and API](docs/assessment-history.md)
+· [Account storage and session behavior](docs/qureva-web.md#accounts-and-guest-access)
 
 Use Python 3.12 and Node.js 22 or later. Restore the trusted run folders
 described in [the web demo guide](docs/qureva-web.md). Install the additional

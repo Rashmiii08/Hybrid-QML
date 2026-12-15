@@ -1,22 +1,29 @@
-"""Qureva accounts and read-only access to trusted PCOS experiments."""
+"""Qureva accounts, fictional demonstrations and trusted PCOS experiments."""
 
+from hashlib import file_digest
 import os
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
+import time
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 
 from pcos.auth import router as auth_router
 from pcos.data import CATEGORY_VALUES
+from pcos.history import (
+    BenchmarkSnapshot, ReliabilitySnapshot, SavedInput, authorize_run, issue_receipt, router as history_router,
+)
 from pcos.input_fields import BLOOD_GROUPS, GUIDANCE, LABELS, UNITS
 from pcos.models import fidelity_kernel
 from pcos.predict import InputRejected, load_model, load_report, predict_checked
-from pcos.validation import Validation, issue, report as validation_report, training_bounds, validate_inputs
+from pcos.validation import (
+    Validation, invalid_value, issue, report as validation_report, training_bounds, validate_inputs,
+)
 
 app = FastAPI(title="Qureva AI", version="1.0.0")
 app.include_router(auth_router)
@@ -74,6 +81,10 @@ class PredictionOutput(BaseModel):
     imputed_fields: list[str]
     outside_observed_range: list[str]
     validation: Validation
+
+
+class SavablePrediction(PredictionOutput):
+    receipt: str
 
 
 class ValidationFailure(BaseModel):
@@ -224,28 +235,39 @@ def performance(model_id: str):
     return summary(model_row(model_id))
 
 
+def category_labels(name: str) -> dict[int, str]:
+    if "(Y/N)" in name:
+        return {0: "No", 1: "Yes"}
+    if name == "Cycle(R/I)":
+        return {2: "Regular", 4: "Irregular"}
+    if name == "Blood Group":
+        return {value: f"{label} ({value})" for value, label in BLOOD_GROUPS.items()}
+    return {value: str(value) for value in CATEGORY_VALUES.get(name, ())}
+
+
 @app.get("/api/models/{model_id}/features", response_model=list[Feature])
 def features(model_id: str):
     row = model_row(model_id)
     saved = bundle(model_id)
-    result = []
-    for name in saved["features"]:
-        options = CATEGORY_VALUES.get(name, ())
-        choices = {value: str(value) for value in options}
-        if "(Y/N)" in name:
-            choices = {0: "No", 1: "Yes"}
-        if name == "Cycle(R/I)":
-            choices = {2: "Regular", 4: "Irregular"}
-        if name == "Blood Group":
-            choices = {value: f"{label} ({value})" for value, label in BLOOD_GROUPS.items()}
-        result.append(Feature(
-            unit=UNITS[name], guidance=GUIDANCE[name],
-            name=name, label=LABELS.get(name, name.replace("(Y/N)", "").strip()),
-            kind="category" if options else "number", choices=choices,
+    return [
+        Feature(
+            unit=UNITS[name], guidance=GUIDANCE[name], name=name, label=LABELS[name],
+            kind="category" if name in CATEGORY_VALUES else "number", choices=category_labels(name),
             observed_range=training_bounds(saved, name),
             example=DEMO.get(name) if row["scenario"] == "symptoms" else None,
-        ))
-    return result
+        )
+        for name in saved["features"]
+    ]
+
+
+def snapshot_inputs(names, inputs) -> list[SavedInput]:
+    return [
+        SavedInput(
+            name=name, label=LABELS[name], unit=UNITS[name], value=inputs.get(name),
+            choice=category_labels(name).get(inputs.get(name)),
+        )
+        for name in names
+    ]
 
 
 # A saved QSVC kernel owns mutable caches. Serialize local inference calls.
@@ -261,6 +283,22 @@ def validate_assessment(model_id: str, request: PredictionInput, response: Respo
     return validate_inputs(bundle(model_id), request.inputs)
 
 
+def checked_prediction(saved, inputs) -> PredictionOutput:
+    try:
+        with prediction_lock:
+            label, validation = predict_checked(saved, inputs)
+    except InputRejected:
+        raise
+    except Exception as exc:
+        raise HTTPException(503, "Prediction could not complete with this saved model.") from exc
+    return PredictionOutput(
+        experimental_class="PCOS-positive class" if label else "PCOS-negative class",
+        imputed_fields=[key for key, value in inputs.items() if value is None],
+        outside_observed_range=[],  # Out-of-support inputs now return 422 before inference.
+        validation=validation,
+    )
+
+
 @app.post("/api/models/{model_id}/predict", response_model=PredictionOutput,
           responses={422: {"model": ValidationFailure}})
 def prediction(model_id: str, request: PredictionInput, response: Response):
@@ -268,18 +306,47 @@ def prediction(model_id: str, request: PredictionInput, response: Response):
     saved = bundle(model_id)
     response.headers["Cache-Control"] = "no-store"
     try:
-        with prediction_lock:
-            label, validation = predict_checked(saved, request.inputs)
+        return checked_prediction(saved, request.inputs)
     except InputRejected as exc:
         return rejected(exc.validation)
-    except Exception:
-        raise HTTPException(503, "Prediction could not complete with this saved model.")
-    return PredictionOutput(
-        experimental_class="PCOS-positive class" if label else "PCOS-negative class",
-        imputed_fields=[key for key, value in request.inputs.items() if value is None],
-        outside_observed_range=[],  # Out-of-support inputs now return 422 before inference.
-        validation=validation,
+
+
+def file_stamp(path: Path) -> tuple[int, int, int]:
+    status = path.stat()
+    return status.st_mtime_ns, status.st_size, status.st_ino
+
+
+@lru_cache(maxsize=64)
+def recorded_sha256(path: Path, stamp: tuple[int, int, int]) -> str:
+    with path.open("rb") as source:
+        return file_digest(source, "sha256").hexdigest()
+
+
+@history_router.post("/run/benchmark/{model_id}", response_model=SavablePrediction)
+def run_benchmark_for_history(model_id: str, data: PredictionInput, request: Request):
+    owner_id, token = authorize_run(request)
+    paths = (model_path(model_id), directory("benchmark") / "report.json")
+    try:
+        stamps = [file_stamp(path) for path in paths]
+    except FileNotFoundError as exc:
+        raise HTTPException(404, "Restore the saved model and its benchmark report.") from exc
+    row = model_row(model_id)
+    saved = bundle(model_id)
+    try:
+        output = checked_prediction(saved, data.inputs)
+    except InputRejected as exc:
+        return rejected(exc.validation)
+    artifact_sha, report_sha = (recorded_sha256(path, stamp) for path, stamp in zip(paths, stamps))
+    if stamps != [file_stamp(path) for path in paths]:
+        raise HTTPException(409, "The saved model or report changed during this run. Please try again.")
+    snapshot = BenchmarkSnapshot(
+        evaluated_at=int(time.time()), model_id=model_id, model_name=row["model"], scenario=row["scenario"],
+        artifact_sha256=artifact_sha, report_sha256=report_sha,
+        classification=output.experimental_class, inputs=snapshot_inputs(saved["features"], data.inputs),
+        validation=output.validation, cohort=row["cohort"], train_count=row["train_count"],
+        test_count=row["test_count"], qubits=(row["quantum"] or {}).get("qubits"), metrics=metrics_of(row),
     )
+    return SavablePrediction(**output.model_dump(), receipt=issue_receipt(owner_id, token, snapshot))
 
 
 @app.get("/api/models/{model_id}/explainability")
@@ -441,6 +508,10 @@ class ReliabilityDecision(BaseModel):
     state: Literal["positive", "negative", "abstained"]
 
 
+class SavableReliabilityDecision(ReliabilityDecision):
+    receipt: str
+
+
 @app.get("/api/reliability/examples")
 def reliability_examples():
     manifest, _ = verified_reliability()
@@ -467,3 +538,36 @@ def assess_reliability(request: FictionalAssessment):
     manifest, bundle = verified_reliability()
     inputs = next(example["inputs"] for example in manifest["examples"] if example["id"] == request.example_id)
     return ReliabilityDecision(state=estimate(bundle, inputs))
+
+
+@history_router.post("/run/reliability", response_model=SavableReliabilityDecision)
+def run_reliability_for_history(data: FictionalAssessment, request: Request):
+    from pcos.reliability_bundle import estimate
+
+    owner_id, token = authorize_run(request)
+    manifest, saved = verified_reliability()
+    inputs = next(example["inputs"] for example in manifest["examples"] if example["id"] == data.example_id)
+    names = saved["features"]
+    if not set(inputs).issubset(names) or any(
+        name not in LABELS or (inputs.get(name) is not None and invalid_value(name, inputs[name]))
+        for name in names
+    ) or all(inputs.get(name) is None for name in names):
+        raise HTTPException(503, "The fixed example does not match the verified reliability inputs.")
+    state = estimate(saved, inputs)
+    missing = [name for name in names if inputs.get(name) is None]
+    warnings = [issue(
+        "missing", "imputation", missing,
+        f"The fixed example leaves {len(missing)} inputs unknown. The saved reliability model uses its fitted imputer.",
+    )] if missing else []
+    snapshot = ReliabilitySnapshot(
+        evaluated_at=int(time.time()), model_id="model.joblib", model_name=manifest["model"], scenario="symptoms",
+        artifact_sha256=manifest["bundle_sha256"], report_sha256=manifest["report_sha256"],
+        classification=state, inputs=snapshot_inputs(names, inputs),
+        validation=Validation(version=manifest["schema"], can_predict=True, issues=warnings),
+        example_id=data.example_id, fold=manifest["fold"], target_coverage=manifest["target_coverage"],
+        policy_version=manifest["schema"],
+    )
+    return SavableReliabilityDecision(state=state, receipt=issue_receipt(owner_id, token, snapshot))
+
+
+app.include_router(history_router)

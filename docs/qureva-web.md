@@ -48,9 +48,10 @@ The environment variables `PCOS_RUN_DIR`, `PCOS_STUDY_DIR`, `PCOS_QAMO_DIR`,
 and `PCOS_QAMO_REPEATED_DIR` can point the API to other trusted directories.
 Artifact names are resolved through the saved benchmark catalog. The API
 returns summaries rather than raw model files, row-level labels, or predictions
-from the original reports. The fictional assessment result stays in browser
-memory and clears on reload or account change. The account database is separate
-from every research artifact.
+from the original reports. Unsaved results stay in browser memory and clear on
+reload or account change. Signed-in users can save fictional results to an
+owner-scoped table in the local account database. That database is separate
+from the research artifacts. [Assessment history](assessment-history.md)
 
 The assessment checks supplied measurements against the selected model’s
 schema and saved training bounds before inference. Use the pulse and BMI
@@ -60,10 +61,10 @@ examples for a guided demonstration of warnings and blocked entries.
 ## Accounts and guest access
 
 **Explore Qureva AI** and **Continue as Guest** open the research workspace
-without an account. Guests can use all saved models and reports. The account
-service only manages identity and sessions. It stores no assessment answers,
-medical history or predictions. Compact layout and reduced motion remain
-browser preferences.
+without an account. Guests can use the saved models and reports. A separate
+**My Assessments** view lets signed-in users reopen or permanently delete
+demos they chose to save. Enter invented measurements only. Compact layout
+and reduced motion remain browser preferences.
 
 1. Choose **Sign in → Create account**. Use a display name or alias of 1–60
    characters, a valid email format and a password of 12–128 characters.
@@ -91,6 +92,9 @@ JSON and a custom header. FastAPI checks the browser origin and fetch metadata.
 Password changes and authenticated logout also require a session-bound CSRF
 value kept in React memory. The session ID travels in an HttpOnly, SameSite=Strict
 cookie. No credentials or tokens go into localStorage. Responses disable caching.
+History writes use the same checks and the CSRF value. History stores an
+authenticated owner ID with each snapshot. Profile data and session secrets
+stay in their own tables. [History schema and restrictions](assessment-history.md)
 Sessions expire eight hours after issue. Sign-out invalidates the server record.
 Login and password-change attempts have separate five-minute limits of five
 per account and thirty per client address. A successful check resets the
@@ -244,7 +248,7 @@ installed. Restore the trusted run folders listed above before the full demo.
 
 ```powershell
 git fetch origin
-git switch feature/qureva-input-safety
+git switch feature/qureva-assessment-history
 if (-not (Test-Path .\.venv\Scripts\python.exe)) { py -3.12 -m venv .venv }
 .\.venv\Scripts\python.exe -m pip install -r requirements-web.txt
 .\.venv\Scripts\python.exe -m uvicorn pcos.api:app --host 127.0.0.1 --port 8765 --no-proxy-headers

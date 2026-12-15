@@ -1,4 +1,4 @@
-"""SQLAlchemy storage for Qureva accounts, opaque sessions and short-lived rate limits."""
+"""Local SQLAlchemy storage for Qureva accounts and opt-in fictional history."""
 from functools import lru_cache
 from hashlib import sha256
 import os
@@ -6,7 +6,10 @@ from pathlib import Path
 import time
 
 from fastapi import HTTPException
-from sqlalchemy import Column, ForeignKey, Integer, MetaData, String, Table, create_engine, event, select
+from sqlalchemy import (
+    CheckConstraint, Column, ForeignKey, Index, Integer, MetaData, String, Table, Text,
+    create_engine, event, select,
+)
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.engine import Engine, URL
 from sqlalchemy.pool import NullPool
@@ -32,6 +35,24 @@ attempts = Table(
     Column("attempts", Integer, nullable=False),
     Column("reset_at", Integer, nullable=False),
 )
+ASSESSMENT_SNAPSHOT_BYTES = 24 * 1024
+assessment_history = Table(
+    "assessment_history", schema,
+    Column("id", String(36), primary_key=True),
+    Column("owner_id", ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+    Column("created_at", Integer, nullable=False),
+    Column("snapshot", Text, nullable=False),
+    CheckConstraint(f"length(CAST(snapshot AS BLOB)) <= {ASSESSMENT_SNAPSHOT_BYTES}", name="snapshot_size"),
+    Index("assessment_history_owner_created", "owner_id", "created_at"),
+)
+# A consumed receipt stays unusable after deletion. Keep only its ID, owner
+# and expiry here. Saving prunes expired entries.
+assessment_receipts = Table(
+    "assessment_receipts", schema,
+    Column("id", String(36), primary_key=True),
+    Column("owner_id", ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True),
+    Column("expires_at", Integer, nullable=False, index=True),
+)
 
 
 @lru_cache(maxsize=4)
@@ -44,6 +65,7 @@ def _engine(path: Path) -> Engine:
     @event.listens_for(engine, "connect")
     def foreign_keys(connection, _):
         connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("PRAGMA secure_delete = ON")
 
     with engine.begin() as db:
         # Serialize first use even if two workers start up together.

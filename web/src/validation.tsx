@@ -14,7 +14,9 @@ const issueLabels: Record<InputIssue['kind'], string> = {
   missing: 'Missing information',
 };
 
-function IssueNote({ issue, fields, id }: { issue: InputIssue; fields?: Feature[]; id?: string }) {
+type FieldLabel = Pick<Feature, 'name' | 'label'>;
+
+function IssueNote({ issue, fields, id }: { issue: InputIssue; fields?: FieldLabel[]; id?: string }) {
   const Icon = issue.blocking ? OctagonAlert : issue.kind === 'unusual' ? CircleAlert : Info;
   const affected = fields?.filter(field => issue.fields.includes(field.name));
   const labels = affected?.map(field => field.label).join(', ');
@@ -35,7 +37,7 @@ function IssueNote({ issue, fields, id }: { issue: InputIssue; fields?: Feature[
   </div>;
 }
 
-export function InputChecks({ validation, fields }: { validation: Validation | null; fields: Feature[] }) {
+export function InputChecks({ validation, fields }: { validation: Validation | null; fields: FieldLabel[] }) {
   if (!validation?.issues.length) return null;
   return <div className="input-checks" role="region" tabIndex={-1} aria-label="Input checks" aria-live="polite">
     {validation.issues.map((issue, index) => <IssueNote key={index} issue={issue} fields={fields} />)}

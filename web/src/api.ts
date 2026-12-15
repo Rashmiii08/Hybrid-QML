@@ -27,7 +27,7 @@ export type Dataset = {
 };
 export type Result = {
   experimental_class: string; imputed_fields: string[]; outside_observed_range: string[];
-  validation: Validation;
+  validation: Validation; receipt?: string;
 };
 export type Gate = { name: string; wires: number[]; parameters: string[] };
 export type Circuit = {

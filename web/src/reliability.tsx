@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CirclePause, FlaskConical, LoaderCircle, ScanLine } from 'lucide-react';
 import { CartesianGrid, Legend, ReferenceDot, ReferenceLine, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from 'recharts';
 import { pct, request, useApi } from './api';
 import { Chart } from "./chart";
 import { ActionLink, Loading, Notice, Title } from './ui';
+import { historyRequest } from './history-api';
+import { SaveDemoAssessment } from './save-assessment';
 import './reliability.css';
 
 type Scores = Record<string, number | null>;
@@ -106,7 +108,7 @@ type Examples = {
   fold: number; target_coverage: number; policy_version?: string;
   examples: { id: string; fields: { label: string; value: number | string | null }[] }[];
 };
-type Decision = { state: 'positive' | 'negative' | 'abstained' };
+type Decision = { state: 'positive' | 'negative' | 'abstained'; receipt?: string };
 
 function CoverageSummary({ target }: { target: number }) {
   const study = useApi<Reliability>('reliability/research');
@@ -135,24 +137,36 @@ function CoverageSummary({ target }: { target: number }) {
   </>;
 }
 
-export function ReliabilityAssessment() {
+export function ReliabilityAssessment({ csrfToken }: { csrfToken: string | null }) {
   const catalog = useApi<Examples>('reliability/examples');
   const [selected, setSelected] = useState('classification');
   const [result, setResult] = useState<Decision | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
   const example = catalog.data?.examples.find(item => item.id === selected);
 
   async function assess() {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
     setBusy(true); setResult(null); setError('');
     try {
-      setResult(await request<Decision>('reliability/assess', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ example_id: selected }),
-      }));
+      const input = { example_id: selected };
+      const output = csrfToken
+        ? await historyRequest<Decision>('/run/reliability', 'POST', csrfToken, input, controller.signal)
+        : await request<Decision>('reliability/assess', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(input), signal: controller.signal,
+        });
+      if (!controller.signal.aborted) setResult(output);
     } catch (err) {
-      setError((err as Error).message);
-    } finally { setBusy(false); }
+      if (!controller.signal.aborted) setError((err as Error).message);
+    } finally {
+      active.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    }
   }
 
   return <>
@@ -184,6 +198,7 @@ export function ReliabilityAssessment() {
                 'The model score was outside the saved uncertainty margin.'}</p>
             </div>
           </div>}
+          {result && <SaveDemoAssessment receipt={result.receipt} csrfToken={csrfToken} />}
           <details className="feature-details">
             <summary>View fictional input values</summary>
             <dl className="review-list">{example.fields.map(field => <div key={field.label}>

@@ -13,6 +13,13 @@ class AuthError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
 
+export function accountHeaders(csrf?: string | null, json = false) {
+  return {
+    ...(json && { 'Content-Type': 'application/json', 'X-Qureva-Request': '1' }),
+    ...(csrf && { 'X-Qureva-Request': '1', 'X-CSRF-Token': csrf }),
+  };
+}
+
 async function authRequest(path: string, body?: object, csrf?: string | null): Promise<Snapshot> {
   if (!window.isSecureContext) {
     throw new AuthError('Open Qureva on localhost or over HTTPS to use an account.', 403);
@@ -24,10 +31,7 @@ async function authRequest(path: string, body?: object, csrf?: string | null): P
     redirect: 'error',
     cache: 'no-store',
     signal: AbortSignal.timeout(15000),
-    headers: {
-      ...(body && { 'Content-Type': 'application/json', 'X-Qureva-Request': '1' }),
-      ...(csrf && { 'X-CSRF-Token': csrf }),
-    },
+    headers: accountHeaders(csrf, !!body),
     body: body && JSON.stringify(body),
   });
   if (response.status === 204) return guest;
@@ -123,7 +127,7 @@ export function useAuth() {
   }
 
   return {
-    user: session.user, loading, busy, error, refresh,
+    user: session.user, csrfToken: session.csrf_token, loading, busy, error, refresh,
     authenticate: (signup: boolean, email: string, password: string, displayName?: string) =>
       submit(signup ? 'signup' : 'login', { email, password, ...(signup && { display_name: displayName }) }),
     changePassword: (current: string, next: string) =>

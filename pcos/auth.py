@@ -1,4 +1,4 @@
-"""Optional local accounts. Research and assessment records never enter this database."""
+"""Optional local accounts, revocable sessions and same-origin request checks."""
 import hmac
 import secrets
 from threading import BoundedSemaphore
@@ -66,7 +66,7 @@ class Session(BaseModel):
     csrf_token: str | None = None
 
 
-def check_request(request: Request) -> None:
+def check_request(request: Request, max_json_bytes: int = 8192) -> None:
     url = request.url
     if url.scheme != "https" and url.hostname not in {"localhost", "127.0.0.1", "::1"}:
         raise HTTPException(403, "Use HTTPS or open Qureva on localhost.")
@@ -75,41 +75,46 @@ def check_request(request: Request) -> None:
         request.headers.get("sec-fetch-site") not in (None, "same-origin", "none")
     ):
         raise HTTPException(403, "Use the same site for Qureva and its API.")
-    if request.method == "POST":
+    if request.method in {"POST", "DELETE"}:
         # A cross-origin form cannot set this header. Do not enable CORS on this router.
         if request.headers.get("x-qureva-request") != "1":
             raise HTTPException(403, "Missing Qureva request header.")
+    if request.method == "POST":
         if request.headers.get("content-type", "").partition(";")[0].strip().lower() != "application/json":
             raise HTTPException(415, "Send a JSON request.")
         length = request.headers.get("content-length", "")
-        if not length.isdecimal() or len(length) > 5 or int(length) > 8192:
+        if not length.isdecimal() or len(length) > 5 or int(length) > max_json_bytes:
             raise HTTPException(413, "Send a small, fixed-length JSON request.")
 
 
 class AuthRoute(APIRoute):
     """Apply safeguards before FastAPI reads credentials, including on error paths."""
 
+    max_json_bytes = 8192
+    unavailable_message = "Account storage is unavailable. Try again later."
+
+    def validation_message(self, exc: RequestValidationError) -> str:
+        # Validation diagnostics can include the submitted password.
+        fields = {error["loc"][-1] for error in exc.errors() if error["loc"]}
+        if "display_name" in fields:
+            return "Enter a display name of 1 to 60 characters."
+        if "email" in fields:
+            return "Enter a valid email address."
+        return "Check your password and the required fields."
+
     def get_route_handler(self):
         handle = super().get_route_handler()
 
         async def guarded(request: Request):
             try:
-                check_request(request)
+                check_request(request, self.max_json_bytes)
                 response = await handle(request)
             except RequestValidationError as exc:
-                # Validation diagnostics can include the submitted password.
-                fields = {error["loc"][-1] for error in exc.errors() if error["loc"]}
-                if "display_name" in fields:
-                    detail = "Enter a display name of 1 to 60 characters."
-                elif "email" in fields:
-                    detail = "Enter a valid email address."
-                else:
-                    detail = "Check your password and the required fields."
-                response = JSONResponse({"detail": detail}, status_code=422)
+                response = JSONResponse({"detail": self.validation_message(exc)}, status_code=422)
             except HTTPException as exc:
                 response = JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
             except (SQLAlchemyError, OSError, HashingError, InvalidHashError, VerificationError):
-                response = JSONResponse({"detail": "Account storage is unavailable. Try again later."}, status_code=503)
+                response = JSONResponse({"detail": self.unavailable_message}, status_code=503)
             response.headers["Cache-Control"] = "no-store"
             return response
 
@@ -125,9 +130,14 @@ def cookie_settings(request: Request) -> dict:
                 path="/" if secure else "/api/auth", secure=secure, httponly=True, samesite="strict")
 
 
-def current_hash(request: Request) -> str | None:
+def session_cookie(request: Request) -> str | None:
     value = request.cookies.get(cookie_settings(request)["key"])
-    return digest(value) if value and len(value) == 43 and value.isascii() else None
+    return value if value and len(value) == 43 and value.isascii() else None
+
+
+def current_hash(request: Request) -> str | None:
+    token = session_cookie(request)
+    return digest(token) if token else None
 
 
 def csrf_token(token: str) -> str:
@@ -139,19 +149,26 @@ def session_data(user: User, expires: int, token: str) -> Session:
     return Session(user=user, expires_at=expires, csrf_token=csrf_token(token))
 
 
-def lookup(request: Request) -> Session:
+def active_session(db, request: Request):
+    """Find an unrevoked session using the caller's database connection."""
     token_hash = current_hash(request)
     if not token_hash:
+        return None
+    return db.execute(
+        select(users.c.id, users.c.email, users.c.display_name, sessions.c.expires_at)
+        .select_from(sessions.join(users))
+        .where(sessions.c.token_hash == token_hash, sessions.c.expires_at > int(time.time()))
+    ).first()
+
+
+def lookup(request: Request) -> Session:
+    token = session_cookie(request)
+    if not token:
         return Session()
     with database().connect() as db:
-        row = db.execute(
-            select(users.c.email, users.c.display_name, sessions.c.expires_at)
-            .select_from(sessions.join(users))
-            .where(sessions.c.token_hash == token_hash, sessions.c.expires_at > int(time.time()))
-        ).first()
+        row = active_session(db, request)
     if not row:
         return Session()
-    token = request.cookies[cookie_settings(request)["key"]]
     return session_data(User(email=row.email, display_name=row.display_name), row.expires_at, token)
 
 
@@ -160,13 +177,13 @@ def require_user(request: Request) -> User:
     if not session.user:
         raise HTTPException(401, "Your session has ended. Sign in again.")
     if request.method == "POST":
-        check_csrf(request, session)
+        check_csrf(request, session.csrf_token)
     return session.user
 
 
-def check_csrf(request: Request, session: Session) -> None:
-    if not session.csrf_token or not hmac.compare_digest(
-        request.headers.get("x-csrf-token", "").encode(), session.csrf_token.encode()
+def check_csrf(request: Request, expected: str | None) -> None:
+    if not expected or not hmac.compare_digest(
+        request.headers.get("x-csrf-token", "").encode(), expected.encode()
     ):
         raise HTTPException(403, "Your session changed. Refresh the page and try again.")
 
@@ -277,7 +294,7 @@ def logout(request: Request) -> Response:
     if token_hash:
         active = lookup(request)
         if active.user:
-            check_csrf(request, active)
+            check_csrf(request, active.csrf_token)
         with database().begin() as db:
             db.execute(sessions.delete().where(sessions.c.token_hash == token_hash))
     response = Response(status_code=204)

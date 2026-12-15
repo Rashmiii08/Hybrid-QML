@@ -62,7 +62,7 @@ function Credentials({ mode, session }: { mode: FormMode; session: AuthSession }
   return <>
     <h2 id="account-title">{action}</h2>
     {!change && <div className="account-notice"><LockKeyhole size={18} aria-hidden="true" />
-      <p>Use a fictional example for every assessment. Your account does not store assessment inputs or results.</p>
+      <p>Use fictional values for every assessment. Save a finished demo explicitly to see it in My Assessments.</p>
     </div>}
     <form method="post" action={'/api/auth/' + mode} onSubmit={submit}
       aria-labelledby="account-title" aria-busy={pending} onInput={() => { setError(null); setChanged(false); }}>

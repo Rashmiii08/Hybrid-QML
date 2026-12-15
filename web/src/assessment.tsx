@@ -3,6 +3,8 @@ import { ArrowLeft, ArrowRight, Check, FlaskConical, LoaderCircle, RotateCcw } f
 import { type Feature, type Importance, type InputIssue, type Model, type Result, type Validation, InputValidationError, metrics, pct, request, scenarioName, useApi } from './api';
 import { Loading, Metric, ModelSelect, Notice, Title } from './ui';
 import { InputGrid, InputChecks, type Values } from './validation';
+import { historyRequest } from './history-api';
+import { SaveDemoAssessment } from './save-assessment';
 import './assessment.css';
 
 export type SavedResult = { model: Model; fields: Feature[]; values: Values; output: Result };
@@ -26,7 +28,9 @@ function InputSummary({ fields, values }: { fields: Feature[]; values: Values })
     </div>)}</dl>;
 }
 
-export function Assessment({ models, draft, onResult }: { models: Model[]; draft: SavedResult | null; onResult: (result: SavedResult) => void }) {
+export function Assessment({ models, draft, csrfToken, onResult }: {
+  models: Model[]; draft: SavedResult | null; csrfToken: string | null; onResult: (result: SavedResult) => void;
+}) {
   const initial = models.find(m => m.available && m.scenario === 'symptoms' && m.model === 'Logistic Regression') ?? models[0];
   const [id, setId] = useState(draft?.model.id ?? initial?.id ?? '');
   const [values, setValues] = useState<Values>(draft?.values ?? {});
@@ -139,7 +143,9 @@ export function Assessment({ models, draft, onResult }: { models: Model[]; draft
         return;
       }
       if (step < 3) return goToStep(step + 1);
-      const output = await postInputs<Result>(id, 'predict', inputs, controller.signal);
+      const output = csrfToken
+        ? await historyRequest<Result>('/run/benchmark/' + encodeURIComponent(id), 'POST', csrfToken, { inputs }, controller.signal)
+        : await postInputs<Result>(id, 'predict', inputs, controller.signal);
       if (!controller.signal.aborted) onResult({ model, fields: fields.data, values: inputs, output });
     } catch (err) {
       if (controller.signal.aborted) return;
@@ -200,11 +206,13 @@ export function Assessment({ models, draft, onResult }: { models: Model[]; draft
   </>;
 }
 
-export function AssessmentResult({ result }: { result: SavedResult | null }) {
+export function AssessmentResult({ result, csrfToken }: { result: SavedResult | null; csrfToken: string | null }) {
   const explanation = useApi<{ importance: Importance[] }>(result ? 'models/' + encodeURIComponent(result.model.id) + '/explainability' : null);
   const influential = explanation.data?.importance.filter(x => x.mean > 0).sort((a, b) => b.mean - a.mean).slice(0, 3);
   if (!result) return <><Title title="Assessment results" description="The output of the last fictional example in this session." />
-    <Notice>Run a fictional assessment to see its result.</Notice><a className="button primary" href="#assessment">Start assessment</a></>;
+    <Notice>Run a fictional assessment to see its result.</Notice>
+    <div className="hero-actions"><a className="button primary" href="#assessment">Start assessment</a>
+      {csrfToken && <a className="button secondary" href="#history">View My Assessments</a>}</div></>;
   return <>
     <Title title="Assessment results" description="Step 5 of 5 · Saved-model output for a fictional example." />
     <section className="panel result-banner prediction"><FlaskConical size={28} /><div>
@@ -213,6 +221,7 @@ export function AssessmentResult({ result }: { result: SavedResult | null }) {
     </div></section>
     <Notice>The output cannot confirm or rule out PMOS. The saved model uses historical PCOS labels and has no validated clinical use.</Notice>
     <InputChecks validation={result.output.validation} fields={result.fields} />
+    <SaveDemoAssessment receipt={result.output.receipt} csrfToken={csrfToken} />
     <div className="hero-actions results-actions">
       <a className="button primary" href="#assessment/review"><ArrowLeft size={16} /> Return to assessment</a>
       <button className="button secondary" onClick={() => document.getElementById('fictional-review')?.focus()}>Review fictional inputs</button>
