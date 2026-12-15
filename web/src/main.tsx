@@ -1,10 +1,12 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, ArrowRight, ArrowUpRight, BarChart3, Box, BrainCircuit, ChevronRight, ClipboardList, Database, FlaskConical, House, Info, Menu, ScanLine, Settings2, Workflow, X } from 'lucide-react';
+import { Activity, ArrowRight, ArrowUpRight, BarChart3, Box, BrainCircuit, ChevronRight, ClipboardList, Database, FlaskConical, House, Info, Menu, ScanLine, Settings2, UserRound, Workflow, X } from 'lucide-react';
 import { type Dataset, type Model, type Repeated, mean, pct, useApi } from './api';
 import { Assessment, AssessmentResult, type SavedResult } from './assessment';
 import { WorkbookScores, workbookSeries, signedDifference } from './findings';
-import { AccountPreview, Welcome } from './welcome';
+import { Welcome } from './welcome';
+import { Account, Profile } from './account';
+import { useAuth } from './auth';
 import { Terminology } from './terminology';
 import { loadPreferences, savePreferences, Settings, type Preferences } from './preferences';
 import { type ClassicalStudy } from './classical';
@@ -19,12 +21,18 @@ import './style.css';
 import './premium.css';
 import './review.css';
 
-const navigation = [
+const workspaceNav = [
   ['home', 'Command center', House], ['assessment', 'PMOS assessment', ClipboardList],
-  ['results', 'Assessment results', ScanLine], ['reliability', 'Reliability assessment', Activity], ['comparison', 'Model comparison', BarChart3],
-  ['circuit', 'Circuit explorer', Workflow], ['explainability', 'Explainable AI', BrainCircuit],
-  ['research', 'Research insights', FlaskConical], ['about', 'About the project', Info], ['settings', 'Preferences', Settings2],
+  ['results', 'Assessment results', ScanLine], ['reliability', 'Reliability assessment', Activity],
 ] as const;
+const researchNav = [
+  ['comparison', 'Model comparison', BarChart3],
+  ['circuit', 'Circuit explorer', Workflow], ['explainability', 'Explainable AI', BrainCircuit],
+  ['research', 'Research insights', FlaskConical], ['about', 'About the project', Info],
+] as const;
+const profileNav = ['profile', 'Profile', UserRound] as const;
+const settingsNav = ['settings', 'Preferences', Settings2] as const;
+const navigation = [...workspaceNav, ...researchNav, profileNav, settingsNav];
 type Page = (typeof navigation)[number][0];
 function route() {
   return location.hash.replace(/^#\/?/, '') || 'welcome';
@@ -182,6 +190,7 @@ function About() {
 function App() {
   const [path, setPath] = useState(route);
   const page = pageFor(path);
+  const session = useAuth();
   const [preferences, setPreferences] = useState(loadPreferences);
   const updatePreferences = (value: Preferences) => { setPreferences(value); savePreferences(value); };
   const [menu, setMenu] = useState(false);
@@ -190,6 +199,7 @@ function App() {
     requestAnimationFrame(() => document.getElementById('open-navigation')?.focus());
   };
   const [result, setResult] = useState<SavedResult | null>(null);
+  useEffect(() => { setResult(null); }, [session.user?.email]);
   const models = useApi<Model[]>(['home', 'assessment', 'explainability', 'circuit', 'research'].includes(page) ? 'models' : null);
   useEffect(() => {
     document.documentElement.dataset.density = preferences.compact ? 'compact' : 'comfortable';
@@ -197,12 +207,14 @@ function App() {
   }, [preferences]);
   useEffect(() => {
     const change = () => {
-      setPath(route()); setMenu(false); window.scrollTo(0, 0);
+      const next = route();
+      if (pageFor(next) === 'profile') session.refresh();
+      setPath(next); setMenu(false); window.scrollTo(0, 0);
       requestAnimationFrame(() => document.getElementById('main-content')?.focus({ preventScroll: true }));
     };
     window.addEventListener('hashchange', change);
     return () => window.removeEventListener('hashchange', change);
-  }, []);
+  }, [session.refresh]);
   useEffect(() => {
     if (!menu) return;
     document.getElementById('close-navigation')?.focus();
@@ -226,12 +238,12 @@ function App() {
       window.removeEventListener('keydown', close);
     };
   }, [menu]);
-  if (page === 'welcome') return <Welcome />;
-  if (page === 'login' || page === 'signup') return <AccountPreview key={page} signup={page === 'signup'} />;
+  if (page === 'welcome') return <Welcome signedIn={!!session.user} />;
+  if (page === 'login' || page === 'signup') return <Account key={page} session={session} signup={page === 'signup'} />;
   const initialTab = ({ classical: 'Classical optimization', reliability: 'Reliability', qamo: 'QAMO-FS analysis' } as Record<string, string>)[path.split('/')[1]];
   const activeName = navigation.find(([id]) => id === page)?.[1];
   const modelList = models.data ?? [];
-  const sidebar = (items: typeof navigation[number][]) => items.map(([id, label, Icon]) =>
+  const sidebar = (items: readonly typeof navigation[number][]) => items.map(([id, label, Icon]) =>
     <a key={id} href={'#' + id} onClick={() => setMenu(false)} aria-current={page === id ? 'page' : undefined}>
       <Icon size={17} /> <span>{label}</span>{page === id && <span className="nav-dot" />}
     </a>);
@@ -242,8 +254,12 @@ function App() {
     <aside className={'sidebar ' + (menu ? 'menu-open' : '')} id="sidebar" role={menu ? "dialog" : undefined} aria-label={menu ? "Workspace navigation" : undefined} aria-modal={menu || undefined}>
       <div className="sidebar-head"><Brand /><button type="button" id="close-navigation" className="icon-button close-menu" aria-label="Close navigation" onClick={closeMenu}><X size={20} /></button></div>
       <nav aria-label="Main navigation">
-        <p>Workspace</p>{sidebar(navigation.slice(0, 4))}
-        <p>Research</p>{sidebar(navigation.slice(4))}
+        <p>Workspace</p>{sidebar(workspaceNav)}
+        <p>Research</p>{sidebar(researchNav)}
+        <p>Account</p>
+        {session.user || page === 'profile' ? sidebar([profileNav]) :
+          <a href="#login"><UserRound size={17} /> Sign in</a>}
+        {sidebar([settingsNav])}
       </nav>
       <div className="sidebar-footer"><span className="footer-symbol"><FlaskConical size={17} /></span>
         <div><strong>CSE Mini-Project</strong><span>Research prototype</span></div></div>
@@ -256,9 +272,10 @@ function App() {
         </div>
         <div className="top-status"><span />Research only</div>
       </header>
-      <main key={page} className="content" id="main-content" tabIndex={-1}>
+      <main key={JSON.stringify([page, session.user?.email])} className="content" id="main-content" tabIndex={-1}>
         {showModelStatus && models.error && <Notice retry={models.retry}>{models.error}</Notice>}
         <Suspense fallback={<Loading />}>
+        {page === 'profile' && <Profile session={session} />}
         {page === 'settings' && <Settings value={preferences} update={updatePreferences} />}
         {page === 'home' && <Home models={modelList} />}
         {page === 'assessment' && (models.loading ? <Loading /> :

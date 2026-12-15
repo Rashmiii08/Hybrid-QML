@@ -1,4 +1,4 @@
-"""Read-only HTTP interface for trusted local PCOS experiment artifacts."""
+"""Qureva accounts and read-only access to trusted PCOS experiments."""
 
 import os
 from functools import lru_cache
@@ -11,11 +11,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 
+from pcos.auth import router as auth_router
 from pcos.data import CATEGORY_VALUES
 from pcos.models import fidelity_kernel
 from pcos.predict import load_model, load_report, predict
 
 app = FastAPI(title="Qureva AI", version="1.0.0")
+app.include_router(auth_router)
 RUNS = {
     "benchmark": ("PCOS_RUN_DIR", "runs/pcos", None),
     "learning": ("PCOS_STUDY_DIR", "runs/pcos_qsvc_study", "pcos-qsvc-study-v1"),

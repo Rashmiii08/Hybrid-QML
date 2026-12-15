@@ -3,22 +3,34 @@
 .account-layout { width: min(1080px,90%); margin: 6vh auto; display: grid; grid-template-columns: 1fr 1fr; gap: 7%; align-items: center; }
 .account-intro::before { display: block; content: ''; width: 100%; height: clamp(200px,22vw,325px); background: center / contain no-repeat url('/weave.webp'); }
 .account-intro h1 { font-size: clamp(2.45rem,4.3vw,4rem); font-weight: 550; line-height: 1.06; letter-spacing: -.06em; margin: 16px 0; }
-.account-intro em { color: var(--accent); font-style: normal; }
+.account-intro em { color: var(--accent); font-style: normal; white-space: nowrap; }
 .account-intro p:not(.eyebrow) { color: var(--muted); }
 .account-notice { display: flex; gap: 10px; color: #cad3f4; background: #1d2340; padding: 14px; margin: 14px 0; border-radius: 12px; font-size: .88rem; }
 .account-notice svg { flex: none; margin-top: 3px; }
 .account-card { padding: clamp(22px,3vw,42px); }
 .account-card h2 { font-size: 1.7rem; }
-.account-card input:disabled { opacity: .75; cursor: not-allowed; }
-.account-card fieldset { margin: 20px 0 15px; }
-.account-card > .primary { width: 100%; }
+:is(.account-card, .account-profile) input:disabled { opacity: .75; cursor: not-allowed; }
+:is(.account-card, .account-profile) fieldset { margin: 20px 0 15px; }
+.account-card .button { width: 100%; }
+.account-card .secondary { margin-top: 16px; }
+.account-card .account-email { overflow-wrap: anywhere; margin-bottom: 18px; }
+#password-hint { margin: -5px 0 14px; font-size: .82rem; }
+.account-error, .account-success { margin-bottom: 14px; font-size: .9rem; color: #ffc1cf; }
+.account-success { color: var(--teal); }
+:is(.account-card, .account-profile) input[aria-invalid=true] { border-color: #ff9fb5; }
 .account-card > .text-link { display: flex; justify-content: center; margin-top: 16px; }
+.account-profile { align-items: start; max-width: 990px; }
+.account-profile dt { color: var(--muted); font-size: .85rem; margin: 18px 0 4px; }
+.account-profile dd { overflow-wrap: anywhere; font-weight: 600; }
+.account-profile .secondary, .account-guest .button { margin-top: 20px; }
 @media(max-width:760px) {
   .welcome-nav { width: 91%; min-height: 68px; }
   .welcome-nav .brand { font-size: 1.18rem; gap: 5px; }
   .welcome-nav .text-link { font-size: .8rem; }
   .account-layout { grid-template-columns: 1fr; gap: 24px; margin-top: 32px; }
   .account-intro::before { display: none; }
+  .account-intro h1 { font-size: clamp(1.7rem,6.5vw,2.4rem); margin: 7px 0; }
+  .account-intro p:not(.eyebrow) { font-size: .9rem; }
 }
 
 .overview {

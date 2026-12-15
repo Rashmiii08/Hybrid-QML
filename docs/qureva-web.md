@@ -23,7 +23,7 @@ diagnostic criteria or claims of clinical validity.
 ## Windows setup
 
 Install Python 3.12 and Node.js 22 or later. Open PowerShell at the repository
-root and use the two commands in the [README](../README.md#qureva-ai-web-demonstration)
+root and use the [Windows commands](#exact-windows-commands)
 to start the API and frontend in separate terminals. The API binds to
 `127.0.0.1:8765`, and Vite on `127.0.0.1:5173` proxies same-origin API requests.
 For a production build, run `npm run build` from `web`, then `npm run preview`
@@ -37,6 +37,9 @@ Restore only artifacts from your own trusted run:
 | `runs/pcos_qsvc_study/report.json` | Direct matched classical versus QSVC comparisons |
 | `runs/pcos_qamo_fs/report.json` | Recorded 2–4 qubit configurations and initial Pareto analysis |
 | `runs/pcos_qamo_repeated_cv/report.json` | Full-workbook findings and search-time comparison |
+| `runs/pcos_classical_study/report.json` | Classical optimization |
+| `runs/pcos_reliability_study/report.json` | Aggregate reliability findings |
+| `runs/pcos_reliability_demo/` | Saved reliability model and manifest for fictional examples |
 
 The raw workbook is unnecessary for the demo. All run directories remain
 excluded from Git. Restore the files locally or copy them privately from your
@@ -46,7 +49,55 @@ and `PCOS_QAMO_REPEATED_DIR` can point the API to other trusted directories.
 Artifact names are resolved through the saved benchmark catalog. The API
 returns summaries rather than raw model files, row-level labels, or predictions
 from the original reports. The fictional assessment result stays in browser
-memory until the app reloads. There is no persistence or user account storage.
+memory and clears on reload or account change. The account database is separate
+from every research artifact.
+
+## Accounts and guest access
+
+**Explore Qureva AI** and **Continue as Guest** open the research workspace
+without an account. Guests can use all saved models and reports. The account
+service only manages identity and sessions. It stores no assessment answers,
+medical history or predictions. Compact layout and reduced motion remain
+browser preferences.
+
+1. Choose **Sign in → Create account**. Use a display name or alias of 1–60
+   characters, a valid email format and a password of 12–128 characters.
+   Confirm the password. Registration signs you in. The local project uses
+   the email as a case-insensitive identifier and sends no verification email.
+2. Open **Profile** in the sidebar, refresh, and check your display name and
+   email. On a small screen, use the menu at the top left.
+3. Use **Change password** with the current password and a different new
+   password. The server revokes all previous sessions and signs this browser
+   in again. A second browser must sign in with the new password.
+4. Choose **Sign out**. Reopening **Profile** now shows the guest view.
+   The project has no email reset or account recovery service.
+
+### Account data and security
+
+FastAPI uses SQLAlchemy with SQLite. Tables are created on first use at
+`%USERPROFILE%\.qureva\auth.sqlite3` on Windows. Set `QUREVA_AUTH_DB` to
+a private file path before starting the API to use another store. Keep the
+database and its journal outside the frontend, Git, and the saved run folders.
+Passwords are stored as salted Argon2id hashes. The database also holds
+temporary rate-limit counters and digests of random 256-bit session tokens.
+
+The React app uses same-origin `/api/auth` requests. Signup and login require
+JSON and a custom header. FastAPI checks the browser origin and fetch metadata.
+Password changes and authenticated logout also require a session-bound CSRF
+value kept in React memory. The session ID travels in an HttpOnly, SameSite=Strict
+cookie. No credentials or tokens go into localStorage. Responses disable caching.
+Sessions expire eight hours after issue. Sign-out invalidates the server record.
+Login and password-change attempts have separate five-minute limits of five
+per account and thirty per client address. A successful check resets the
+account counter. Signup allows ten attempts per address in five minutes.
+
+Use the same hostname throughout a local session. The loopback HTTP cookie
+is scoped to `/api/auth`. For HTTPS, the host-only cookie uses the `__Host-`
+prefix, `Secure` and path `/`. Remote HTTP cannot be used for accounts.
+When deploying behind a TLS proxy, serve the UI and API on the same origin,
+preserve the public Host and forward the HTTPS scheme from a trusted proxy.
+The local commands below disable forwarded headers for direct loopback use.
+The Streamlit fallback has its own interface and does not use web accounts.
 
 ## Six-minute demo
 
@@ -75,6 +126,9 @@ memory until the app reloads. There is no persistence or user account storage.
 
 - `pcos/api.py` serves aggregate data, trusted model metadata, prediction,
   global permutation importance, matched results, and Qiskit gate descriptions.
+- `pcos/auth.py` handles signup, login, session lookup, profile, password
+  changes and logout. `pcos/auth_store.py` defines the SQLAlchemy schema.
+  `web/src/auth.ts` and `web/src/account.tsx` connect the React account screens.
 - `pcos/predict.py` and the existing model pipeline remain the authority for
   inference and preprocessing. `app.py` is the Streamlit fallback.
 - `web/src/api.ts` holds the typed API client. `main.tsx` defines navigation
@@ -88,8 +142,8 @@ memory until the app reloads. There is no persistence or user account storage.
 
 With the Python dependencies installed, run
 ` .\.venv\Scripts\python.exe -m pytest -q ` from the project root. In `web`,
-run `npm run build`. With both servers running and the original reports in
-place, run `npx playwright install chromium` followed by `npm run test:e2e`.
+run `npm run build`, then `npx playwright install chromium` and `npm run test:e2e`.
+Playwright starts its own preview and API with a temporary SQLite database.
 Use the Streamlit fallback with
 ` .\.venv\Scripts\python.exe -m streamlit run app.py ` from the repository root.
 
@@ -142,10 +196,8 @@ or clinical diagnostic role. [Reliability study](reliability-study.md)
 ## Qureva AI 4.0 guest workspace
 
 The root route opens the welcome page. **Explore Qureva AI** opens the command
-center and **View research** opens the research views. Sign-in and sign-up
-are previews with disabled fields. Guest mode provides the same research
-features without credentials. The preferences page stores only compact
-layout and reduced-motion choices in the browser.
+center and **View research** opens the research views. Guest mode provides
+the same research features without credentials. [Review the account flow](#accounts-and-guest-access).
 
 ### Reviewing the experience
 
@@ -187,10 +239,10 @@ installed. Restore the trusted run folders listed above before the full demo.
 
 ```powershell
 git fetch origin
-git switch feature/qureva-pmos-terminology
+git switch feature/qureva-backend-auth
 if (-not (Test-Path .\.venv\Scripts\python.exe)) { py -3.12 -m venv .venv }
 .\.venv\Scripts\python.exe -m pip install -r requirements-web.txt
-.\.venv\Scripts\python.exe -m uvicorn pcos.api:app --host 127.0.0.1 --port 8765
+.\.venv\Scripts\python.exe -m uvicorn pcos.api:app --host 127.0.0.1 --port 8765 --no-proxy-headers
 ```
 
 Start Vite from a second PowerShell window at the checkout root.
@@ -206,15 +258,30 @@ stop Vite with Ctrl+C, run `npm run build` and then `npm run preview` from
 `web`. Open [http://127.0.0.1:4173](http://127.0.0.1:4173). Keep FastAPI
 running for both modes.
 
-With the preview running, a third PowerShell terminal in `web` can run the
-browser tests. They use the complete trusted artifact set, including the
-verified reliability export. Install Chromium once if needed.
+### Automated verification on Windows
+
+From the checkout root in a separate PowerShell window, use the same environment.
+The optional classical-study tests also require the packages in
+`requirements-classical.txt`. The full browser suite reads the saved research
+reports and models. The account tests
+create fictional users in temporary databases. Playwright starts a dedicated
+API on port 8766 and a preview on port 4174, leaving the development servers
+and account database alone. Keep both test ports free.
 
 ```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-classical.txt
+.\.venv\Scripts\python.exe -m pytest -q
+Set-Location web
+npm run build
 npx playwright install chromium
-$env:QUREVA_WEB_URL = 'http://127.0.0.1:4173'
 npm run test:e2e
 ```
+
+If using a virtual environment outside the project, set `QUREVA_PYTHON` to
+its Python executable before running the browser tests. To run just the
+account checks, use `python -m pytest -q tests/test_auth.py` from the root
+with the environment activated and `npm run test:e2e -- e2e/auth.spec.ts`
+from `web` after building.
 
 The Streamlit fallback runs from the repository root with
 ` .\.venv\Scripts\python.exe -m streamlit run app.py `.

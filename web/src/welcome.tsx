@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowRight, ArrowUpRight, Atom, BookOpen, Box, ClipboardCheck, FlaskConical, LockKeyhole,
+  ArrowRight, ArrowUpRight, Atom, BookOpen, Box, ClipboardCheck, FlaskConical,
   Menu, Move3D, Pause, Play, RotateCcw, ShieldCheck, X,
 } from 'lucide-react';
 import { Brand } from './ui';
@@ -60,7 +60,7 @@ function Sculpture() {
   </figure>;
 }
 
-export function Welcome() {
+export function Welcome({ signedIn }: { signedIn: boolean }) {
   const [menu, setMenu] = useState(false);
   useEffect(() => {
     if (menu) document.querySelector<HTMLAnchorElement>('#landing-links a')?.focus();
@@ -80,8 +80,8 @@ export function Welcome() {
         <a href="#research">Research</a>
       </nav>
       <div className="landing-account">
-        <a href="#login">Sign in</a>
-        <a href="#home" className="guest">Guest access <ArrowUpRight size={16} /></a>
+        {signedIn ? <a href="#profile">Profile</a> : <a href="#login">Sign in</a>}
+        <a href="#home" className="guest">{signedIn ? 'Workspace' : 'Guest access'} <ArrowUpRight size={16} /></a>
         <button id="landing-toggle" aria-label={menu ? 'Close menu' : 'Open menu'} aria-controls="landing-links" aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>
       </div>
     </header>
@@ -124,30 +124,5 @@ export function Welcome() {
       </section>
     </main>
     <footer><Brand /><p>Research prototype · Use fictional examples only. Model outputs cannot confirm or rule out PMOS.</p></footer>
-  </div>;
-}
-
-export function AccountPreview({ signup }: { signup: boolean }) {
-  return <div className="welcome account-page">
-    <header className="welcome-nav"><Brand /><a className="text-link" href="#home">Continue as Guest <ArrowRight size={16} /></a></header>
-    <main id="main-content" tabIndex={-1} className="account-layout">
-      <section className="account-intro"><div>
-        <p className="eyebrow">QUREVA AI · ACCOUNT PREVIEW</p>
-        <h1>{signup ? 'Account creation preview' : 'Guest access to'} {!signup && <em>Qureva AI.</em>}</h1>
-        <p>A future account could save workspace preferences. Today, all research views and fictional assessments are available in guest mode.</p>
-      </div></section>
-      <section className="panel account-card">
-        <h2>{signup ? 'Sign up preview' : 'Sign in preview'}</h2>
-        <div className="account-notice" id="account-limit"><LockKeyhole size={18} /><p>Accounts are unavailable in this research build. These fields are disabled. Use guest access to explore the demo.</p></div>
-        <fieldset disabled aria-describedby="account-limit">
-          {signup && <label className="field"><span>Name</span><input placeholder="Unavailable in this build" /></label>}
-          <label className="field"><span>Email</span><input type="email" placeholder="Unavailable in this build" /></label>
-          <label className="field"><span>Password</span><input type="password" placeholder="Unavailable in this build" /></label>
-          {signup && <label className="field"><span>Confirm password</span><input type="password" placeholder="Unavailable in this build" /></label>}
-        </fieldset>
-        <a className="button primary" href="#home">Continue as Guest <ArrowRight size={16} /></a>
-        <a className="text-link" href={signup ? '#login' : '#signup'}>{signup ? 'Back to sign in preview' : 'View sign up preview'}</a>
-      </section>
-    </main>
   </div>;
 }

@@ -1,17 +1,17 @@
 import { test, expect } from '@playwright/test';
 
-test('welcome and account previews lead into the guest workspace', async ({ page }) => {
+test('welcome and account forms preserve guest access without submitting credentials', async ({ page }) => {
   const outgoing: string[] = [];
   page.on('request', req => { if (req.method() === 'POST') outgoing.push(req.url()); });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: /New perspectives on PMOS research/ })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Explore Qureva AI' })).toHaveAttribute('href', '#home');
   await page.getByRole('link', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Sign in preview' })).toBeVisible();
-  await expect(page.getByLabel('Password', { exact: true })).toBeDisabled();
-  await page.getByRole('link', { name: 'View sign up preview' }).click();
-  await expect(page.getByRole('heading', { name: 'Sign up preview' })).toBeVisible();
-  await expect(page.getByLabel('Confirm password')).toBeDisabled();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByLabel('Password', { exact: true })).toBeEnabled();
+  await page.getByRole('link', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { name: 'Create account' })).toBeVisible();
+  await expect(page.getByLabel('Confirm password')).toBeEnabled();
   await page.getByRole('main').getByRole('link', { name: 'Continue as Guest' }).click();
   await expect(page.getByRole('heading', { name: /Explore PMOS patterns/ })).toBeVisible();
   expect(outgoing).toEqual([]);

@@ -8,3 +8,9 @@ web/node_modules/
 web/dist/
 web/playwright-report/
 web/test-results/
+.qureva/
+*.sqlite3*
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
