@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 from sklearn.model_selection import train_test_split
 
-from pcos.data import TARGET, load_data
+from pcos.data import CATEGORY_VALUES, TARGET, load_data
 from pcos.models import pipeline
 from pcos.predict import load_model, load_report, predict
 from pcos.train import evaluate, metrics, run
@@ -19,7 +19,7 @@ def dataset(tmp_path):
         "BMI": rng.normal(22 + 4 * y, 2, 60),
         "hair growth(Y/N)": np.where(rng.random(60) < .2, 1 - y, y),
         "Cycle(R/I)": 2 + 2 * rng.integers(0, 2, 60),
-        "Follicle No. (L)": rng.normal(7 + 6 * y, 2, 60),
+        "Follicle No. (L)": np.rint(rng.normal(7 + 6 * y, 2, 60)),
         TARGET: y,
     })
     frame.loc[0, "BMI"] = np.nan
@@ -135,7 +135,9 @@ def test_end_to_end(dataset, tmp_path, monkeypatch, app_path):
         "Test records": "8",
     }
     assert any(title.value == "Model Performance" for title in app.subheader)
-    app.number_input[0].set_value(28).run()
+    first_number = next(name for name in qsvc["features"] if name not in CATEGORY_VALUES)
+    low, high = load_model(output, qsvc["artifact"])["observed_range"][first_number]
+    app.number_input[0].set_value((low + high) / 2).run()
     app.button[0].click().run()
     assert not app.exception
     assert app.success

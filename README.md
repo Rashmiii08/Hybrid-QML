@@ -81,6 +81,10 @@ Each run writes `report.json` and fitted Joblib bundles. Keep the run directory 
 
 See [research methodology and viva](docs/research.md) for the design, metrics, architecture, and reproduction details. Automated tests use generated fixtures solely to verify software. See [real-data results](docs/results.md) for held-out scores from the supplied workbook.
 
+The fictional assessment checks units, consistency and saved model bounds
+before inference. [Input safety guide and pulse walkthrough](docs/input-safety.md)
+· [Audit of all 36 model inputs](docs/input-field-audit.md)
+
 ### Run the exploratory QSVC study
 
 From the checkout root, with the workbook and virtual environment set up as above:

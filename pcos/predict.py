@@ -1,13 +1,12 @@
 """Local inference using the feature contract stored with each trained model."""
 import json
-import math
 from pathlib import Path
 
 import joblib
 import numpy as np
 import pandas as pd
 
-from pcos.data import CATEGORY_VALUES
+from pcos.validation import validate_inputs
 
 
 def load_report(run_dir):
@@ -20,22 +19,23 @@ def load_model(run_dir, artifact):
     return joblib.load(Path(run_dir) / artifact)
 
 
-def predict(bundle, inputs):
+class InputRejected(ValueError):
+    def __init__(self, validation):
+        self.validation = validation
+        super().__init__(next(item.message for item in validation.issues if item.blocking))
+
+
+def predict_checked(bundle, inputs):
+    """Apply the same gate for all callers and return the exact checks used."""
+    validation = validate_inputs(bundle, inputs)
+    if not validation.can_predict:
+        raise InputRejected(validation)
     features = bundle["features"]
-    if set(inputs) != set(features):
-        raise ValueError("Fill the fields for the selected model.")
-    if all(value is None for value in inputs.values()):
-        raise ValueError("Enter at least one observed value.")
-    normalized = {}
-    for name in features:
-        value = inputs[name]
-        if value is None:
-            normalized[name] = np.nan
-            continue
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError(f"{name} requires a finite value.")
-        if name in CATEGORY_VALUES and number not in CATEGORY_VALUES[name]:
-            raise ValueError(f"{name} has an unsupported code.")
-        normalized[name] = number
-    return int(bundle["pipeline"].predict(pd.DataFrame([normalized], columns=features))[0])
+    row = [np.nan if inputs[name] is None else float(inputs[name]) for name in features]
+    label = bundle["pipeline"].predict(pd.DataFrame([row], columns=features))[0]
+    return int(label), validation
+
+
+def predict(bundle, inputs):
+    """Preserve the original integer-returning Python entry point."""
+    return predict_checked(bundle, inputs)[0]

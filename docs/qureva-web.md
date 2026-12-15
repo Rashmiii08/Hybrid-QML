@@ -52,6 +52,11 @@ from the original reports. The fictional assessment result stays in browser
 memory and clears on reload or account change. The account database is separate
 from every research artifact.
 
+The assessment checks supplied measurements against the selected model’s
+schema and saved training bounds before inference. Use the pulse and BMI
+examples for a guided demonstration of warnings and blocked entries.
+[Input safety guide](input-safety.md) · [Complete field audit](input-field-audit.md)
+
 ## Accounts and guest access
 
 **Explore Qureva AI** and **Continue as Guest** open the research workspace
@@ -239,7 +244,7 @@ installed. Restore the trusted run folders listed above before the full demo.
 
 ```powershell
 git fetch origin
-git switch feature/qureva-backend-auth
+git switch feature/qureva-input-safety
 if (-not (Test-Path .\.venv\Scripts\python.exe)) { py -3.12 -m venv .venv }
 .\.venv\Scripts\python.exe -m pip install -r requirements-web.txt
 .\.venv\Scripts\python.exe -m uvicorn pcos.api:app --host 127.0.0.1 --port 8765 --no-proxy-headers

@@ -6,15 +6,17 @@ from pathlib import Path
 from threading import Lock
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 
 from pcos.auth import router as auth_router
 from pcos.data import CATEGORY_VALUES
+from pcos.input_fields import BLOOD_GROUPS, GUIDANCE, LABELS, UNITS
 from pcos.models import fidelity_kernel
-from pcos.predict import load_model, load_report, predict
+from pcos.predict import InputRejected, load_model, load_report, predict_checked
+from pcos.validation import Validation, issue, report as validation_report, training_bounds, validate_inputs
 
 app = FastAPI(title="Qureva AI", version="1.0.0")
 app.include_router(auth_router)
@@ -25,17 +27,6 @@ RUNS = {
     "repeated": ("PCOS_QAMO_REPEATED_DIR", "runs/pcos_qamo_repeated_cv", "pcos-qamo-repeated-v1"),
     "classical": ("PCOS_CLASSICAL_STUDY_DIR", "runs/pcos_classical_study", "pcos-classical-study-v1"),
     "reliability": ("PCOS_RELIABILITY_STUDY_DIR", "runs/pcos_reliability_study", "pcos-reliability-v1"),
-}
-LABELS = {
-    "Age (yrs)": "Age (years)", "Weight (Kg)": "Weight (kg)", "Height(Cm)": "Height (cm)",
-    "BMI": "Body mass index (kg/m²)", "Cycle(R/I)": "Menstrual cycle regularity",
-    "Cycle length(days)": "Cycle length (days, workbook definition)",
-    "hair growth(Y/N)": "Excess hair growth", "Pimples(Y/N)": "Acne",
-    "Fast food (Y/N)": "Fast food consumption", "Reg.Exercise(Y/N)": "Regular exercise",
-    "AMH(ng/mL)": "Anti-Müllerian hormone (ng/mL)",
-    "Follicle No. (L)": "Left ovary follicle count", "Follicle No. (R)": "Right ovary follicle count",
-    "BP _Systolic (mmHg)": "Systolic blood pressure (mmHg)",
-    "BP _Diastolic (mmHg)": "Diastolic blood pressure (mmHg)",
 }
 DEMO = {
     "Age (yrs)": 26., "Weight (Kg)": 64., "Height(Cm)": 162., "BMI": 24.4,
@@ -65,6 +56,8 @@ class ModelSummary(BaseModel):
 class Feature(BaseModel):
     name: str
     label: str
+    unit: str
+    guidance: str
     kind: Literal["category", "number"]
     choices: dict[int, str]
     observed_range: tuple[float, float] | None
@@ -80,6 +73,18 @@ class PredictionOutput(BaseModel):
     experimental_class: Literal["PCOS-positive class", "PCOS-negative class"]
     imputed_fields: list[str]
     outside_observed_range: list[str]
+    validation: Validation
+
+
+class ValidationFailure(BaseModel):
+    detail: str
+    validation: Validation
+
+
+def rejected(validation: Validation):
+    detail = next(item.message for item in validation.issues if item.blocking)
+    body = ValidationFailure(detail=detail, validation=validation)
+    return JSONResponse(body.model_dump(mode="json"), status_code=422, headers={"Cache-Control": "no-store"})
 
 
 def directory(name):
@@ -174,6 +179,13 @@ def summary(row):
 
 @app.exception_handler(RequestValidationError)
 async def invalid_request(request, exc):
+    if request.scope.get("endpoint") in (validate_assessment, prediction):
+        # Do not expose submitted values, arbitrary keys or Pydantic diagnostics.
+        fields = [err["loc"][2] for err in exc.errors()
+                  if len(err["loc"]) >= 3 and err["loc"][1] == "inputs" and err["loc"][2] in LABELS]
+        return rejected(validation_report([issue(
+            "invalid", "payload", fields, "Send only the selected model’s fields as finite numbers or null."
+        )]))
     return JSONResponse({"detail": "Send numeric values or null for the selected model’s fields."}, status_code=422)
 
 
@@ -224,10 +236,13 @@ def features(model_id: str):
             choices = {0: "No", 1: "Yes"}
         if name == "Cycle(R/I)":
             choices = {2: "Regular", 4: "Irregular"}
+        if name == "Blood Group":
+            choices = {value: f"{label} ({value})" for value, label in BLOOD_GROUPS.items()}
         result.append(Feature(
+            unit=UNITS[name], guidance=GUIDANCE[name],
             name=name, label=LABELS.get(name, name.replace("(Y/N)", "").strip()),
             kind="category" if options else "number", choices=choices,
-            observed_range=saved["observed_range"].get(name),
+            observed_range=training_bounds(saved, name),
             example=DEMO.get(name) if row["scenario"] == "symptoms" else None,
         ))
     return result
@@ -237,27 +252,33 @@ def features(model_id: str):
 prediction_lock = Lock()
 
 
-@app.post("/api/models/{model_id}/predict", response_model=PredictionOutput)
-def prediction(model_id: str, request: PredictionInput):
+@app.post("/api/models/{model_id}/validate", response_model=Validation,
+          responses={422: {"model": ValidationFailure}})
+def validate_assessment(model_id: str, request: PredictionInput, response: Response):
+    """Inspect a fictional draft without calling the model or persisting the inputs."""
+    model_row(model_id)
+    response.headers["Cache-Control"] = "no-store"
+    return validate_inputs(bundle(model_id), request.inputs)
+
+
+@app.post("/api/models/{model_id}/predict", response_model=PredictionOutput,
+          responses={422: {"model": ValidationFailure}})
+def prediction(model_id: str, request: PredictionInput, response: Response):
     model_row(model_id)
     saved = bundle(model_id)
-    if any(value is not None and value < 0 for value in request.inputs.values()):
-        raise HTTPException(422, "Measurements and category codes must be nonnegative. Leave unknown values blank.")
+    response.headers["Cache-Control"] = "no-store"
     try:
         with prediction_lock:
-            label = predict(saved, request.inputs)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc))
+            label, validation = predict_checked(saved, request.inputs)
+    except InputRejected as exc:
+        return rejected(exc.validation)
     except Exception:
         raise HTTPException(503, "Prediction could not complete with this saved model.")
     return PredictionOutput(
         experimental_class="PCOS-positive class" if label else "PCOS-negative class",
         imputed_fields=[key for key, value in request.inputs.items() if value is None],
-        outside_observed_range=[
-            key for key, value in request.inputs.items()
-            if value is not None and (bounds := saved["observed_range"].get(key))
-            and not bounds[0] <= value <= bounds[1]
-        ],
+        outside_observed_range=[],  # Out-of-support inputs now return 422 before inference.
+        validation=validation,
     )
 
 

@@ -7,7 +7,9 @@ import plotly.express as px
 import streamlit as st
 
 from pcos.data import CATEGORY_VALUES
+from pcos.input_fields import BLOOD_GROUPS, GUIDANCE, LABELS
 from pcos.predict import load_model, load_report, predict
+from pcos.validation import training_bounds, validate_inputs
 
 TITLE = "Hybrid Quantum Machine Learning Platform for Early Disease Detection"
 PAGES = ("Overview", "Dataset Explorer", "PCOS Prediction", "Model Comparison",
@@ -215,20 +217,6 @@ def matched_pairs(rows):
     return pairs
 
 
-INPUT_LABELS = {
-    "Age (yrs)": "Age (years)", "Weight (Kg)": "Weight (kg)", "Height(Cm)": "Height (cm)",
-    "BMI": "Body mass index (kg/m²)", "Cycle(R/I)": "Menstrual cycle regularity",
-    "Cycle length(days)": "Cycle length (days, as coded in the dataset)",
-    "hair growth(Y/N)": "Excess hair growth", "Pimples(Y/N)": "Acne",
-    "Fast food (Y/N)": "Fast food consumption", "Reg.Exercise(Y/N)": "Regular exercise",
-    "AMH(ng/mL)": "Anti-Müllerian hormone (ng/mL)",
-    "Follicle No. (L)": "Left ovary follicle count", "Follicle No. (R)": "Right ovary follicle count",
-    "Avg. F size (L) (mm)": "Average left follicle size (mm)",
-    "Avg. F size (R) (mm)": "Average right follicle size (mm)",
-    "Endometrium (mm)": "Endometrial thickness (mm)",
-    "BP _Systolic (mmHg)": "Systolic blood pressure (mmHg)",
-    "BP _Diastolic (mmHg)": "Diastolic blood pressure (mmHg)",
-}
 DEMO_SYMPTOMS = {
     "Age (yrs)": 26., "Weight (Kg)": 64., "Height(Cm)": 162., "BMI": 24.4,
     "Cycle(R/I)": 4, "Cycle length(days)": None, "Weight gain(Y/N)": 0,
@@ -238,7 +226,7 @@ DEMO_SYMPTOMS = {
 
 
 def input_label(name):
-    return INPUT_LABELS.get(name, name.replace("(Y/N)", "").strip())
+    return LABELS.get(name, name.replace("(Y/N)", "").strip())
 
 
 def prediction(report):
@@ -274,15 +262,19 @@ def prediction(report):
                     names = {0: "No", 1: "Yes"} if "(Y/N)" in feature else {}
                     if feature == "Cycle(R/I)":
                         names = {2: "Regular (2)", 4: "Irregular (4)"}
+                    if feature == "Blood Group":
+                        names = {code: f"{label} ({code})" for code, label in BLOOD_GROUPS.items()}
                     inputs[feature] = st.selectbox(
                         input_label(feature), [None, *CATEGORY_VALUES[feature]],
                         index=[None, *CATEGORY_VALUES[feature]].index(default),
                         format_func=lambda value, names=names: "Unknown" if value is None else names.get(value, str(value)),
                     )
                 else:
-                    bounds = bundle["observed_range"][feature]
-                    help_text = f"Training data range {bounds[0]:.3g}–{bounds[1]:.3g}." if bounds else None
-                    inputs[feature] = st.number_input(input_label(feature), min_value=0., value=default, help=help_text)
+                    bounds = training_bounds(bundle, feature)
+                    help_text = GUIDANCE[feature]
+                    if bounds:
+                        help_text += f" Model support in training: {bounds[0]}–{bounds[1]}. This is not a medical interval."
+                    inputs[feature] = st.number_input(input_label(feature), value=default, help=help_text)
         submitted = st.form_submit_button("Run experimental prediction", type="primary")
     importance = sorted(
         (item for item in row.get("importance", []) if item["mean"] > 0),
@@ -293,6 +285,20 @@ def prediction(report):
             st.write(", ".join(input_label(item["feature"]) for item in importance[:3]))
             st.caption("These were the inputs whose shuffling reduced validation performance most for this experiment. They describe overall model behavior. They do not explain an individual prediction or imply a cause.")
     if submitted:
+        checks = validate_inputs(bundle, inputs)
+        for item in checks.issues:
+            names = ", ".join(input_label(key) for key in item.fields)
+            message = f"**{names}** · {item.message}" if names else item.message
+            if item.reference:
+                message += f" [{item.reference.title}]({item.reference.url})"
+            if item.blocking:
+                st.error(message)
+            elif item.kind == "unusual":
+                st.warning(message)
+            else:
+                st.info(message)
+        if not checks.can_predict:
+            return
         try:
             with st.spinner("Evaluating the saved model…"):
                 label = predict(bundle, inputs)
@@ -303,13 +309,6 @@ def prediction(report):
         else:
             st.success(f"Experimental model output: {'PCOS-positive' if label else 'PCOS-negative'}")
             st.caption("Experimental classification of a fictional example using the historical PCOS label. The output cannot confirm or rule out PMOS. Unknown values use training-derived imputation.")
-            outside = [
-                name for name, value in inputs.items()
-                if value is not None and (bounds := bundle["observed_range"][name])
-                and not bounds[0] <= value <= bounds[1]
-            ]
-            if outside:
-                st.warning("Outside the observed training range: " + ", ".join(outside))
 
 
 def comparison(report, matched_only=False):

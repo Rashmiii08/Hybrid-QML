@@ -1,10 +1,10 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, FlaskConical, LoaderCircle, RotateCcw } from 'lucide-react';
-import { type Feature, type Importance, type Model, type Result, metrics, pct, request, scenarioName, useApi } from './api';
+import { type Feature, type Importance, type InputIssue, type Model, type Result, type Validation, InputValidationError, metrics, pct, request, scenarioName, useApi } from './api';
 import { Loading, Metric, ModelSelect, Notice, Title } from './ui';
+import { InputGrid, InputChecks, type Values } from './validation';
 import './assessment.css';
 
-type Values = Record<string, number | null>;
 export type SavedResult = { model: Model; fields: Feature[]; values: Values; output: Result };
 const basics = new Set(['Age (yrs)', 'Weight (Kg)', 'Height(Cm)', 'BMI']);
 const steps = ['Basic information', 'Symptoms & measurements', 'Review inputs', 'Run analysis', 'Results'];
@@ -13,45 +13,10 @@ function display(field: Feature, value: number | null | undefined) {
   return value == null ? 'Unknown' : field.choices[value] ?? String(value);
 }
 
-function InputField({ field, value, update }: {
-  field: Feature; value: number | null | undefined; update: (value: number | null) => void;
-}) {
-  const hint = useId();
-  const choices = Object.entries(field.choices);
-  if (field.kind === 'category' && choices.length === 2) {
-    return <fieldset className="response-options">
-      <legend>{field.label}</legend>
-      <div>{[...choices, ['', 'Unknown']].map(([key, label]) =>
-        <label key={key}>
-          <input type="radio" name={field.name} value={key} checked={String(value ?? '') === key}
-            onChange={() => update(key === '' ? null : Number(key))} />
-          <span>{label}</span>
-        </label>)}
-      </div>
-    </fieldset>;
-  }
-  if (field.kind === 'category') {
-    return <label className="field"><span>{field.label}</span>
-      <select value={value ?? ''} onChange={event => update(event.target.value === '' ? null : Number(event.target.value))}>
-        <option value="">Unknown</option>
-        {choices.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-      </select>
-    </label>;
-  }
-  const range = field.observed_range;
-  const outside = value != null && range && (value < range[0] || value > range[1]);
-  return <label className="field">
-    <span>{field.label}</span>
-    <input type="number" min={0} step="any" inputMode="decimal" placeholder="Unknown" value={value ?? ''}
-      aria-label={field.label} aria-describedby={hint}
-      onChange={event => update(event.target.value === '' ? null : event.target.valueAsNumber)} />
-    <small id={hint} aria-live="polite">
-      <span className="measurement-error">Enter zero or a positive number, or leave this blank.</span>
-      {range && <span className="measurement-range">
-        {outside && <strong>Outside range. </strong>}Observed in training · {range.map(n => Number(n.toFixed(2))).join('–')}
-      </span>}
-    </small>
-  </label>;
+function postInputs<T>(id: string, action: 'validate' | 'predict', inputs: Values, signal: AbortSignal) {
+  return request<T>('models/' + encodeURIComponent(id) + '/' + action, {
+    method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ inputs }),
+  });
 }
 
 function InputSummary({ fields, values }: { fields: Feature[]; values: Values }) {
@@ -68,6 +33,10 @@ export function Assessment({ models, draft, onResult }: { models: Model[]; draft
   const [step, setStep] = useState(draft ? 2 : 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [validation, setValidation] = useState<Validation | null>(draft?.output.validation ?? null);
+  const [resetKey, setResetKey] = useState(0);
+  const preview = useRef<AbortController | null>(null);
+  const focusBlocked = useRef(false);
   const active = useRef<AbortController | null>(null);
   const form = useRef<HTMLFieldSetElement>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
@@ -79,6 +48,18 @@ export function Assessment({ models, draft, onResult }: { models: Model[]; draft
       moveFocus.current = false;
     }
   }, [step]);
+  const focusIssue = () => {
+    const first = form.current?.querySelector<HTMLElement>(
+      'input[aria-invalid=true], select[aria-invalid=true], fieldset[aria-invalid=true] input:checked, .input-checks',
+    );
+    first?.focus();
+  };
+  useEffect(() => {
+    if (!busy && focusBlocked.current) {
+      focusIssue();
+      focusBlocked.current = false;
+    }
+  }, [busy, validation]);
   const goToStep = (next: number) => {
     moveFocus.current = next !== step;
     setStep(next);
@@ -87,21 +68,85 @@ export function Assessment({ models, draft, onResult }: { models: Model[]; draft
   const model = models.find(m => m.id === id);
   const fields = useApi<Feature[]>(model?.available ? 'models/' + encodeURIComponent(id) + '/features' : null);
   const current = fields.data?.filter(f => step === 0 ? basics.has(f.name) : !basics.has(f.name)) ?? [];
+  const generalIssues = validation && {
+    ...validation, issues: validation.issues.filter(issue => issue.blocking && !issue.fields.length),
+  };
   const filled = Object.values(values).filter(v => v != null).length;
-  const reset = () => { setValues({}); setStep(0); setError(''); };
-  async function analyze() {
-    if (!model || !fields.data || !filled || active.current) return;
-    const inputs = Object.fromEntries(fields.data.map(field => [field.name, values[field.name] ?? null]));
+  const inputs = useMemo(() => fields.data && Object.fromEntries(
+    fields.data.map(field => [field.name, values[field.name] ?? null]),
+  ), [fields.data, values]);
+  const malformed: InputIssue[] = Object.entries(inputs ?? {})
+    .filter(([, value]) => value != null && !Number.isFinite(value))
+    .map(([name]) => ({
+      kind: 'invalid', code: 'number_format', fields: [name], blocking: true, reference: null,
+      message: 'Enter a complete finite number or clear this field.',
+    }));
+
+  // The debounce is only for inline feedback. Navigation and inference always
+  // recheck the exact submitted inputs, independent of any outstanding preview.
+  useEffect(() => {
+    if (!inputs || !filled || malformed.length) return;
+    const controller = new AbortController();
+    preview.current = controller;
+    const timer = setTimeout(async () => {
+      if (controller.signal.aborted || active.current) return;
+      try {
+        const report = await postInputs<Validation>(id, 'validate', inputs, controller.signal);
+        if (!controller.signal.aborted) setValidation(report);
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        if (err instanceof InputValidationError) setValidation(err.validation);
+        else setError('Unable to check inputs. Check the API connection and try again.');
+      }
+    }, 300);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [id, inputs, filled, malformed.length]);
+
+  const update = (name: string, value: number | null) => {
+    preview.current?.abort();
+    setError('');
+    setValues(previous => ({ ...previous, [name]: value }));
+    setValidation(previous => previous && ({
+      ...previous, issues: previous.issues.filter(issue => !issue.fields.includes(name)),
+    }));
+  };
+  const load = (next: Values, nextStep: number) => {
+    preview.current?.abort();
+    setValidation(null);
+    setResetKey(key => key + 1);
+    setValues(next);
+    goToStep(nextStep);
+  };
+  const reset = () => load({}, 0);
+  async function advance() {
+    if (!model || !fields.data || !inputs || active.current) return;
+    if (malformed.length) return focusIssue();
+    if (!filled && step < 2) return goToStep(step + 1);
+    preview.current?.abort();
     setBusy(true); setError('');
     const controller = new AbortController();
     active.current = controller;
     try {
-      const output = await request<Result>('models/' + encodeURIComponent(id) + '/predict', {
-        method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ inputs }),
-      });
-      onResult({ model, fields: fields.data, values: inputs, output });
+      const report = await postInputs<Validation>(id, 'validate', inputs, controller.signal);
+      if (controller.signal.aborted) return;
+      setValidation(report);
+      if (!report.can_predict) {
+        // Allow returning to the second step to fix a measurement entered there.
+        if (step === 0 && report.issues.every(issue =>
+          !issue.blocking || (issue.fields.length && issue.fields.every(name => !basics.has(name))),
+        )) return goToStep(1);
+        focusBlocked.current = true;
+        return;
+      }
+      if (step < 3) return goToStep(step + 1);
+      const output = await postInputs<Result>(id, 'predict', inputs, controller.signal);
+      if (!controller.signal.aborted) onResult({ model, fields: fields.data, values: inputs, output });
     } catch (err) {
-      if (!controller.signal.aborted) setError((err as Error).message);
+      if (controller.signal.aborted) return;
+      if (err instanceof InputValidationError) {
+        setValidation(err.validation);
+        focusBlocked.current = true;
+      } else setError((err as Error).message);
     } finally { active.current = null; if (!controller.signal.aborted) setBusy(false); }
   }
   return <>
@@ -120,7 +165,7 @@ export function Assessment({ models, draft, onResult }: { models: Model[]; draft
             {model && <p className="model-context">{scenarioName[model.scenario]} · {model.features.length} inputs · {model.train_count} training and {model.test_count} test records</p>}
             <div className="inline-actions">
               {model?.scenario === 'symptoms' && <button className="button secondary small" disabled={!fields.data}
-                onClick={() => { setValues(Object.fromEntries((fields.data ?? []).map(f => [f.name, f.example]))); goToStep(2); }}>
+                onClick={() => load(Object.fromEntries((fields.data ?? []).map(f => [f.name, f.example])), 2)}>
                 <FlaskConical size={16} /> Try a fictional example
               </button>}
               <button className="button ghost small" onClick={reset}><RotateCcw size={15} /> Reset</button>
@@ -131,27 +176,22 @@ export function Assessment({ models, draft, onResult }: { models: Model[]; draft
             {fields.data && <div className="assessment-step" key={step}>
               <div className="step-heading"><p className="eyebrow">STEP {step + 1} OF {steps.length}</p>
                 <h2 ref={stepHeading} tabIndex={-1}>{steps[step]}</h2>
-                {step < 2 && current.length > 0 && <p>Leave unknown values blank. The saved model fills them using its training data.</p>}
-                {step >= 2 && <p>{filled} of {fields.data.length} inputs provided. The model fills any unknowns using its training data.</p>}
+                {step < 2 && current.length > 0 && <p>Leave unknown values blank. The model fills them using its training data. Training ranges describe the data and do not define medical norms.</p>}
+                {step >= 2 && <p>{filled} of {fields.data.length} inputs provided.</p>}
               </div>
-              {step <= 1 && <div className="form-grid">
-                {!current.length && <p>This model has no inputs in this step. Continue to the next step.</p>}
-                {current.map(field => <InputField key={field.name} field={field} value={values[field.name]}
-                  update={value => setValues(v => ({ ...v, [field.name]: value }))} />)}
-              </div>}
+              {step <= 1 && <InputGrid key={resetKey} fields={current} values={values}
+                issues={[...malformed, ...(validation?.issues ?? [])]} update={update} />}
+              <InputChecks validation={step >= 2 ? validation : generalIssues} fields={fields.data} />
               {step === 2 && <InputSummary fields={fields.data} values={values} />}
               {step === 3 && <p>Apply saved preprocessing and evaluate this fictional example with <strong>{model?.model}</strong>.</p>}
-              {busy && <p className="loading" role="status"><LoaderCircle size={17} /> Running the saved model…</p>}
+              {busy && <p className="loading" role="status"><LoaderCircle size={17} />
+                {step === 3 ? 'Checking inputs and running the saved model…' : 'Checking inputs…'}</p>}
               {error && <Notice>{error}</Notice>}
               <div className="form-actions">
-                {step > 0 && <button className="button secondary" onClick={() => goToStep(step - 1)}><ArrowLeft size={16} /> Previous</button>}
-                {step < 3 ? <button className="button primary" onClick={() => {
-                  const invalid = form.current?.querySelector<HTMLInputElement>('input:invalid');
-                  if (invalid) return invalid.focus();
-                  if (step === 2 && !filled) return setError('Enter at least one fictional value before running the model. Choose Previous to edit inputs.');
-                  goToStep(step + 1);
-                }}>Next <ArrowRight size={16} /></button> :
-                  <button className="button primary" onClick={analyze}>Run analysis <ArrowRight size={16} /></button>}
+                {step > 0 && <button className="button secondary" onClick={() => malformed.length ? focusIssue() : goToStep(step - 1)}>
+                  <ArrowLeft size={16} /> Previous</button>}
+                <button className="button primary" onClick={advance}>
+                  {step < 3 ? 'Next' : 'Run analysis'} <ArrowRight size={16} /></button>
               </div>
             </div>}
           </fieldset>}
@@ -172,7 +212,7 @@ export function AssessmentResult({ result }: { result: SavedResult | null }) {
       <p>{result.model.model} · {scenarioName[result.model.scenario]} · {result.model.features.length} inputs</p>
     </div></section>
     <Notice>The output cannot confirm or rule out PMOS. The saved model uses historical PCOS labels and has no validated clinical use.</Notice>
-    {result.output.outside_observed_range.length > 0 && <Notice>Outside the saved training range: {result.output.outside_observed_range.map(name => result.fields.find(f => f.name === name)?.label ?? name).join(', ')}.</Notice>}
+    <InputChecks validation={result.output.validation} fields={result.fields} />
     <div className="hero-actions results-actions">
       <a className="button primary" href="#assessment/review"><ArrowLeft size={16} /> Return to assessment</a>
       <button className="button secondary" onClick={() => document.getElementById('fictional-review')?.focus()}>Review fictional inputs</button>

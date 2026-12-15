@@ -8,7 +8,8 @@ test('validates measurements and sends the selected category codes and unknowns'
   await age.fill('-2');
   await next.click();
   await expect(age).toBeFocused();
-  await expect(page.getByText('Enter zero or a positive number').filter({ visible: true })).toHaveCount(1);
+  await expect(age).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('[data-kind="invalid"]')).toContainText('Enter a value greater than zero');
   await age.fill('26');
   await next.click();
 

@@ -9,8 +9,17 @@ export type Model = {
 };
 export type Feature = {
   name: string; label: string; kind: 'number' | 'category'; choices: Record<string, string>;
-  observed_range: [number, number] | null; example: number | null;
+  observed_range: [number, number] | null; example: number | null; unit: string; guidance: string;
 };
+export type InputIssue = {
+  kind: 'invalid' | 'conflict' | 'unusual' | 'outside' | 'missing' | 'context' | 'unsupported';
+  code: string; fields: string[]; message: string; blocking: boolean;
+  reference: { title: string; url: string; context: string } | null;
+};
+export type Validation = { version: string; can_predict: boolean; issues: InputIssue[] };
+export class InputValidationError extends Error {
+  constructor(message: string, readonly validation: Validation) { super(message); }
+}
 export type Dataset = {
   records: number; classes: Record<string, number>; sheet: string; columns: number;
   missing: Record<string, number>; duplicates: number; outliers: Record<string, number>;
@@ -18,6 +27,7 @@ export type Dataset = {
 };
 export type Result = {
   experimental_class: string; imputed_fields: string[]; outside_observed_range: string[];
+  validation: Validation;
 };
 export type Gate = { name: string; wires: number[]; parameters: string[] };
 export type Circuit = {
@@ -60,6 +70,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch('/api/' + path, init);
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
+    if (body.validation) throw new InputValidationError(body.detail, body.validation);
     throw new Error(typeof body.detail === 'string' ? body.detail : 'Cannot reach the local API. Check that FastAPI is running.');
   }
   return response.json();
