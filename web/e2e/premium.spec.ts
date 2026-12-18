@@ -47,10 +47,10 @@ test('classical study uses real saved summaries and filters without mixing cohor
   await page.goto('/#home');
   await page.getByRole('link', { name: 'View classical study' }).click();
   await expect(page.getByRole('heading', { name: 'Classical optimization' })).toBeVisible();
-  await expect(page.getByText('84.29%', { exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: '84.29%', exact: true })).toBeVisible();
   await page.getByLabel('Optimization scenario').selectOption('diagnostic_assisted');
-  await expect(page.getByText('91.13%', { exact: true })).toBeVisible();
-  await expect(page.getByText('84.29%', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('cell', { name: '91.13%', exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: '84.29%', exact: true })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

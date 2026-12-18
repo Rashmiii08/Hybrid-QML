@@ -60,7 +60,7 @@ function Sculpture() {
   </figure>;
 }
 
-export function Welcome({ signedIn }: { signedIn: boolean }) {
+export function Welcome({ signedIn, guestOnly }: { signedIn: boolean; guestOnly: boolean }) {
   const [menu, setMenu] = useState(false);
   useEffect(() => {
     if (menu) document.querySelector<HTMLAnchorElement>('#landing-links a')?.focus();
@@ -80,7 +80,7 @@ export function Welcome({ signedIn }: { signedIn: boolean }) {
         <a href="#research">Research</a>
       </nav>
       <div className="landing-account">
-        {signedIn ? <a href="#profile">Profile</a> : <a href="#login">Sign in</a>}
+        {!guestOnly && (signedIn ? <a href="#profile">Profile</a> : <a href="#login">Sign in</a>)}
         <a href="#home" className="guest">{signedIn ? 'Workspace' : 'Guest access'} <ArrowUpRight size={16} /></a>
         <button id="landing-toggle" aria-label={menu ? 'Close menu' : 'Open menu'} aria-controls="landing-links" aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>
       </div>

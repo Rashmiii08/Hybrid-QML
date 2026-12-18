@@ -1,12 +1,7 @@
-numpy==2.2.6
-pandas==2.2.3
-scikit-learn==1.6.1
-qiskit==1.4.5
-qiskit-machine-learning==0.8.4
+-r requirements-models.txt
 streamlit==1.49.1
 plotly==6.3.0
 matplotlib==3.10.6
 openpyxl==3.1.5
 xlrd==2.0.2
-joblib==1.5.2
 pytest==8.4.2

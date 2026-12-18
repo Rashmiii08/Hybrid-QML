@@ -4,6 +4,7 @@ import secrets
 from threading import BoundedSemaphore
 import time
 import unicodedata
+from typing import Literal
 
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import HashingError, InvalidHashError, VerificationError, VerifyMismatchError
@@ -18,6 +19,7 @@ from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.exc import SQLAlchemyError
 
 from pcos.auth_store import attempts, database, digest, reserve_attempt, sessions, users
+from pcos.runtime import guest_only
 
 
 SESSION_SECONDS = 8 * 60 * 60
@@ -66,6 +68,10 @@ class Session(BaseModel):
     csrf_token: str | None = None
 
 
+class GuestSession(Session):
+    guest_only: Literal[True] = True
+
+
 def check_request(request: Request, max_json_bytes: int = 8192) -> None:
     url = request.url
     if url.scheme != "https" and url.hostname not in {"localhost", "127.0.0.1", "::1"}:
@@ -108,6 +114,8 @@ class AuthRoute(APIRoute):
         async def guarded(request: Request):
             try:
                 check_request(request, self.max_json_bytes)
+                if guest_only() and self.endpoint is not session:
+                    raise HTTPException(403, "This demonstration uses guest access.")
                 response = await handle(request)
             except RequestValidationError as exc:
                 response = JSONResponse({"detail": self.validation_message(exc)}, status_code=422)
@@ -255,8 +263,8 @@ def login(credentials: Credentials, request: Request, response: Response) -> Ses
 
 
 @router.get("/session")
-def session(request: Request) -> Session:
-    return lookup(request)
+def session(request: Request) -> GuestSession | Session:
+    return GuestSession() if guest_only() else lookup(request)
 
 
 @router.get("/profile")

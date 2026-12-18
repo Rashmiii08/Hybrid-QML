@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: qureva-ai
+    runtime: docker
+    plan: free
+    branch: deploy/qureva-render
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: "off"
+    healthCheckPath: /healthz
+    envVars:
+      - key: QUREVA_GUEST_ONLY
+        value: "1"
+      - key: QUREVA_ARTIFACT_URL
+        sync: false
+      - key: QUREVA_ARTIFACT_SHA256
+        sync: false

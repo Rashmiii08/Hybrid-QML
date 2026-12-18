@@ -2,9 +2,6 @@
 import re
 from pathlib import Path
 
-import numpy as np
-import pandas as pd
-
 TARGET = "PCOS (Y/N)"
 SYMPTOMS = (
     "Age (yrs)", "Weight (Kg)", "Height(Cm)", "BMI", "Cycle(R/I)",
@@ -39,6 +36,9 @@ def key(name):
 
 
 def load_data(path, sheet=None):
+    import numpy as np
+    import pandas as pd
+
     path = Path(path)
     if path.suffix.lower() in {".xlsx", ".xls"}:
         with pd.ExcelFile(path) as book:

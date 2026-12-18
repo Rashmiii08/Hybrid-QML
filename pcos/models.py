@@ -2,9 +2,6 @@
 from functools import partial
 
 import numpy as np
-from qiskit.circuit.library import zz_feature_map
-from qiskit_machine_learning.algorithms import QSVC
-from qiskit_machine_learning.kernels import FidelityStatevectorKernel
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
@@ -75,6 +72,9 @@ def angle_preprocessor():
 
 
 def fidelity_kernel(budget, repetitions=1, entanglement="linear"):
+    from qiskit.circuit.library import zz_feature_map
+    from qiskit_machine_learning.kernels import FidelityStatevectorKernel
+
     circuit = zz_feature_map(budget, reps=repetitions, entanglement=entanglement)
     return FidelityStatevectorKernel(feature_map=circuit)
 
@@ -83,6 +83,8 @@ def pipeline(model, budget, seed):
     if model in {"QSVC", "Matched RBF SVM"}:
         prep = angle_preprocessor()
         if model == "QSVC":
+            from qiskit_machine_learning.algorithms import QSVC
+
             estimator = QSVC(
                 quantum_kernel=fidelity_kernel(budget),
                 class_weight="balanced", random_state=seed,

@@ -1,7 +1,6 @@
 """Qureva accounts, fictional demonstrations and trusted PCOS experiments."""
 
 from hashlib import file_digest
-import os
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
@@ -19,22 +18,14 @@ from pcos.history import (
     BenchmarkSnapshot, ReliabilitySnapshot, SavedInput, authorize_run, issue_receipt, router as history_router,
 )
 from pcos.input_fields import BLOOD_GROUPS, GUIDANCE, LABELS, UNITS
-from pcos.models import fidelity_kernel
 from pcos.predict import InputRejected, load_model, load_report, predict_checked
+from pcos.runtime import RELIABILITY_BUNDLE, RUNS, cache_limit, run_directory
 from pcos.validation import (
     Validation, invalid_value, issue, report as validation_report, training_bounds, validate_inputs,
 )
 
 app = FastAPI(title="Qureva AI", version="1.0.0")
 app.include_router(auth_router)
-RUNS = {
-    "benchmark": ("PCOS_RUN_DIR", "runs/pcos", None),
-    "learning": ("PCOS_STUDY_DIR", "runs/pcos_qsvc_study", "pcos-qsvc-study-v1"),
-    "qamo": ("PCOS_QAMO_DIR", "runs/pcos_qamo_fs", "pcos-qamo-v1"),
-    "repeated": ("PCOS_QAMO_REPEATED_DIR", "runs/pcos_qamo_repeated_cv", "pcos-qamo-repeated-v1"),
-    "classical": ("PCOS_CLASSICAL_STUDY_DIR", "runs/pcos_classical_study", "pcos-classical-study-v1"),
-    "reliability": ("PCOS_RELIABILITY_STUDY_DIR", "runs/pcos_reliability_study", "pcos-reliability-v1"),
-}
 DEMO = {
     "Age (yrs)": 26., "Weight (Kg)": 64., "Height(Cm)": 162., "BMI": 24.4,
     "Cycle(R/I)": 4, "Weight gain(Y/N)": 0, "hair growth(Y/N)": 1,
@@ -100,10 +91,10 @@ def rejected(validation: Validation):
 
 def directory(name):
     env, default, _ = RUNS[name]
-    return Path(os.getenv(env, default)).resolve()
+    return run_directory(env, default)
 
 
-@lru_cache(maxsize=12)
+@lru_cache(maxsize=cache_limit("QUREVA_REPORT_CACHE_SIZE", 12))
 def cached_report(root, stamp):
     return load_report(root)
 
@@ -158,7 +149,7 @@ def model_path(model_id):
     return path
 
 
-@lru_cache(maxsize=16)
+@lru_cache(maxsize=cache_limit("QUREVA_MODEL_CACHE_SIZE", 16))
 def cached_model(root, name, stamp):
     return load_model(root, name)
 
@@ -198,6 +189,11 @@ async def invalid_request(request, exc):
             "invalid", "payload", fields, "Send only the selected model’s fields as finite numbers or null."
         )]))
     return JSONResponse({"detail": "Send numeric values or null for the selected model’s fields."}, status_code=422)
+
+
+@app.get("/healthz", include_in_schema=False)
+async def liveness():
+    return {"status": "ok"}
 
 
 @app.get("/api/health")
@@ -451,6 +447,8 @@ def study_circuit(budget: Literal["2", "3", "4"]):
                 if row["model"] == "QSVC" and row["budget"] == int(budget)), None)
     if row is None:
         raise HTTPException(404, "No saved QAMO-FS configuration for that budget.")
+    from pcos.models import fidelity_kernel
+
     config = row["circuit"]
     circuit = fidelity_kernel(row["budget"], **config).feature_map
     return describe_circuit(circuit) | {"features": row["features"], "configuration": config}
@@ -490,7 +488,7 @@ def verified_reliability():
     from pcos.reliability_bundle import load_verified
 
     reliability_study()
-    root = Path(os.getenv("PCOS_RELIABILITY_BUNDLE_DIR", "runs/pcos_reliability_demo")).resolve()
+    root = run_directory(*RELIABILITY_BUNDLE)
     try:
         return load_verified(root, directory("reliability"))
     except FileNotFoundError:

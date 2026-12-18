@@ -191,8 +191,13 @@ function About() {
 
 function App() {
   const [path, setPath] = useState(route);
-  const page = pageFor(path);
   const session = useAuth();
+  const requestedPage = pageFor(path);
+  const guestRedirect = session.guestOnly && ['profile', 'history', 'login', 'signup'].includes(requestedPage);
+  const page = guestRedirect ? 'home' : requestedPage;
+  useEffect(() => {
+    if (guestRedirect) location.replace('#home');
+  }, [guestRedirect]);
   const [preferences, setPreferences] = useState(loadPreferences);
   const updatePreferences = (value: Preferences) => { setPreferences(value); savePreferences(value); };
   const [menu, setMenu] = useState(false);
@@ -241,7 +246,7 @@ function App() {
       window.removeEventListener('keydown', close);
     };
   }, [menu]);
-  if (page === 'welcome') return <Welcome signedIn={!!session.user} />;
+  if (page === 'welcome') return <Welcome signedIn={!!session.user} guestOnly={session.guestOnly} />;
   if (page === 'login' || page === 'signup') return <Account key={page} session={session} signup={page === 'signup'} />;
   const initialTab = ({ classical: 'Classical optimization', reliability: 'Reliability', qamo: 'QAMO-FS analysis' } as Record<string, string>)[path.split('/')[1]];
   const activeName = navigation.find(([id]) => id === page)?.[1];
@@ -259,10 +264,12 @@ function App() {
       <nav aria-label="Main navigation">
         <p>Workspace</p>{sidebar(workspaceNav)}
         <p>Research</p>{sidebar(researchNav)}
-        <p>Account</p>
-        {sidebar([historyNav])}
-        {session.user || page === 'profile' ? sidebar([profileNav]) :
-          <a href="#login"><UserRound size={17} /> Sign in</a>}
+        <p>{session.guestOnly ? 'Workspace settings' : 'Account'}</p>
+        {!session.guestOnly && <>
+          {sidebar([historyNav])}
+          {session.user || page === 'profile' ? sidebar([profileNav]) :
+            <a href="#login"><UserRound size={17} /> Sign in</a>}
+        </>}
         {sidebar([settingsNav])}
       </nav>
       <div className="sidebar-footer"><span className="footer-symbol"><FlaskConical size={17} /></span>
@@ -287,8 +294,9 @@ function App() {
             draft={path === "assessment/review" ? result : null} onResult={value => {
               setCompleted({ scope: session.csrfToken, result: value }); location.hash = 'results';
             }} />)}
-        {page === 'reliability' && <ReliabilityAssessment key={session.csrfToken ?? 'guest'} csrfToken={session.csrfToken} />}
-        {page === 'results' && <AssessmentResult result={result} csrfToken={session.csrfToken} />}
+        {page === 'reliability' && <ReliabilityAssessment key={session.csrfToken ?? 'guest'}
+          csrfToken={session.csrfToken} guestOnly={session.guestOnly} />}
+        {page === 'results' && <AssessmentResult result={result} csrfToken={session.csrfToken} guestOnly={session.guestOnly} />}
         {page === 'history' && <AssessmentHistory key={session.csrfToken ?? 'guest'} session={session} id={path.split('/')[1]} />}
         {page === 'comparison' && <Comparison />}
         {page === 'circuit' && <CircuitExplorer models={modelList} />}

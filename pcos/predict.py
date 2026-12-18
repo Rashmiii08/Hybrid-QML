@@ -2,10 +2,6 @@
 import json
 from pathlib import Path
 
-import joblib
-import numpy as np
-import pandas as pd
-
 from pcos.validation import validate_inputs
 
 
@@ -16,6 +12,8 @@ def load_report(run_dir):
 def load_model(run_dir, artifact):
     if Path(artifact).name != artifact or not artifact.endswith(".joblib"):
         raise ValueError("Invalid model artifact name.")
+    import joblib
+
     return joblib.load(Path(run_dir) / artifact)
 
 
@@ -30,6 +28,9 @@ def predict_checked(bundle, inputs):
     validation = validate_inputs(bundle, inputs)
     if not validation.can_predict:
         raise InputRejected(validation)
+    import numpy as np
+    import pandas as pd
+
     features = bundle["features"]
     row = [np.nan if inputs[name] is None else float(inputs[name]) for name in features]
     label = bundle["pipeline"].predict(pd.DataFrame([row], columns=features))[0]

@@ -5,6 +5,7 @@ type Snapshot = {
   user: User | null;
   expires_at: number | null;
   csrf_token: string | null;
+  guest_only?: true;
 };
 const guest: Snapshot = { user: null, expires_at: null, csrf_token: null };
 const unavailable = 'Could not reach the account service. Try again or continue as a guest.';
@@ -127,7 +128,8 @@ export function useAuth() {
   }
 
   return {
-    user: session.user, csrfToken: session.csrf_token, loading, busy, error, refresh,
+    user: session.user, csrfToken: session.csrf_token, guestOnly: session.guest_only === true,
+    loading, busy, error, refresh,
     authenticate: (signup: boolean, email: string, password: string, displayName?: string) =>
       submit(signup ? 'signup' : 'login', { email, password, ...(signup && { display_name: displayName }) }),
     changePassword: (current: string, next: string) =>

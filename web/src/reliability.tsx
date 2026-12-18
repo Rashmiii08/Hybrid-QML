@@ -137,7 +137,7 @@ function CoverageSummary({ target }: { target: number }) {
   </>;
 }
 
-export function ReliabilityAssessment({ csrfToken }: { csrfToken: string | null }) {
+export function ReliabilityAssessment({ csrfToken, guestOnly }: { csrfToken: string | null; guestOnly: boolean }) {
   const catalog = useApi<Examples>('reliability/examples');
   const [selected, setSelected] = useState('classification');
   const [result, setResult] = useState<Decision | null>(null);
@@ -198,7 +198,7 @@ export function ReliabilityAssessment({ csrfToken }: { csrfToken: string | null 
                 'The model score was outside the saved uncertainty margin.'}</p>
             </div>
           </div>}
-          {result && <SaveDemoAssessment receipt={result.receipt} csrfToken={csrfToken} />}
+          {result && !guestOnly && <SaveDemoAssessment receipt={result.receipt} csrfToken={csrfToken} />}
           <details className="feature-details">
             <summary>View fictional input values</summary>
             <dl className="review-list">{example.fields.map(field => <div key={field.label}>

@@ -206,7 +206,9 @@ export function Assessment({ models, draft, csrfToken, onResult }: {
   </>;
 }
 
-export function AssessmentResult({ result, csrfToken }: { result: SavedResult | null; csrfToken: string | null }) {
+export function AssessmentResult({ result, csrfToken, guestOnly }: {
+  result: SavedResult | null; csrfToken: string | null; guestOnly: boolean;
+}) {
   const explanation = useApi<{ importance: Importance[] }>(result ? 'models/' + encodeURIComponent(result.model.id) + '/explainability' : null);
   const influential = explanation.data?.importance.filter(x => x.mean > 0).sort((a, b) => b.mean - a.mean).slice(0, 3);
   if (!result) return <><Title title="Assessment results" description="The output of the last fictional example in this session." />
@@ -221,7 +223,7 @@ export function AssessmentResult({ result, csrfToken }: { result: SavedResult | 
     </div></section>
     <Notice>The output cannot confirm or rule out PMOS. The saved model uses historical PCOS labels and has no validated clinical use.</Notice>
     <InputChecks validation={result.output.validation} fields={result.fields} />
-    <SaveDemoAssessment receipt={result.output.receipt} csrfToken={csrfToken} />
+    {!guestOnly && <SaveDemoAssessment receipt={result.output.receipt} csrfToken={csrfToken} />}
     <div className="hero-actions results-actions">
       <a className="button primary" href="#assessment/review"><ArrowLeft size={16} /> Return to assessment</a>
       <button className="button secondary" onClick={() => document.getElementById('fictional-review')?.focus()}>Review fictional inputs</button>

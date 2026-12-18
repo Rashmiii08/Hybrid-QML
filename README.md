@@ -166,6 +166,9 @@ npm run dev
 Open [http://127.0.0.1:5173](http://127.0.0.1:5173) on the same machine.
 [Architecture, verification, and demonstration steps](docs/qureva-web.md)
 
+The Render deployment branch provides a same-origin Docker image and
+guest-only hosting with private artifact loading. [Render setup and verification](docs/render-deployment.md)
+
 ## Classical optimization study
 
 The separate classical study compares eight model families on identical

@@ -11,9 +11,11 @@ test('renders the saved findings and supports mobile navigation', async ({ page 
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Open navigation' }).click();
+  const circuit = page.waitForResponse(response => new URL(response.url()).pathname === '/api/circuits/study/3');
   await page.getByRole('link', { name: 'Circuit explorer', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Quantum circuit explorer' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open navigation' })).toHaveAttribute('aria-expanded', 'false');
+  expect((await circuit).ok()).toBe(true);
   await expect(page.getByText(/3 qubits · depth/)).toBeVisible();
   await page.getByLabel('Feature budget').selectOption('4');
   await expect(page.getByText(/4 qubits · depth/)).toBeVisible();
