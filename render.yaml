@@ -15,3 +15,5 @@ services:
         sync: false
       - key: QUREVA_ARTIFACT_SHA256
         sync: false
+      - key: QUREVA_ARTIFACT_TOKEN
+        sync: false
