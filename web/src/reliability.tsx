@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { CirclePause, FlaskConical, LoaderCircle, ScanLine } from 'lucide-react';
 import { CartesianGrid, Legend, ReferenceDot, ReferenceLine, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from 'recharts';
-import { pct, request, useApi } from './api';
+import { type LocalExplanation, pct, request, useApi } from './api';
 import { Chart } from "./chart";
 import { ActionLink, Loading, Notice, Title } from './ui';
 import { historyRequest } from './history-api';
+import { PredictionExplanation } from './prediction-explanation';
 import { SaveDemoAssessment } from './save-assessment';
 import './reliability.css';
 
@@ -108,7 +109,9 @@ type Examples = {
   fold: number; target_coverage: number; policy_version?: string;
   examples: { id: string; fields: { label: string; value: number | string | null }[] }[];
 };
-type Decision = { state: 'positive' | 'negative' | 'abstained'; receipt?: string };
+type Decision = {
+  state: 'positive' | 'negative' | 'abstained'; receipt?: string; local_explanation?: LocalExplanation | null;
+};
 
 function CoverageSummary({ target }: { target: number }) {
   const study = useApi<Reliability>('reliability/research');
@@ -153,7 +156,7 @@ export function ReliabilityAssessment({ csrfToken, guestOnly }: { csrfToken: str
     active.current = controller;
     setBusy(true); setResult(null); setError('');
     try {
-      const input = { example_id: selected };
+      const input = { example_id: selected, explain: true };
       const output = csrfToken
         ? await historyRequest<Decision>('/run/reliability', 'POST', csrfToken, input, controller.signal)
         : await request<Decision>('reliability/assess', {
@@ -194,11 +197,13 @@ export function ReliabilityAssessment({ csrfToken, guestOnly }: { csrfToken: str
             {result.state === 'abstained' ? <CirclePause size={23} /> : <ScanLine size={23} />}
             <div><h2>{result.state === 'abstained' ? 'Abstained · no class assigned'
               : result.state === 'positive' ? 'Experimental PCOS-positive class' : 'Experimental PCOS-negative class'}</h2>
-              <p>{result.state === 'abstained' ? 'The model score was inside the saved uncertainty margin.' :
-                'The model score was outside the saved uncertainty margin.'}</p>
+              <p>{result.state === 'abstained' ?
+                'The calibrated score fell within the saved uncertainty margin around the decision threshold. The policy withheld a class for this example.' :
+                'The calibrated score fell outside the saved uncertainty margin.'}</p>
             </div>
           </div>}
           {result && !guestOnly && <SaveDemoAssessment receipt={result.receipt} csrfToken={csrfToken} />}
+          {result && result.state !== 'abstained' && <PredictionExplanation explanation={result.local_explanation} calibrated />}
           <details className="feature-details">
             <summary>View fictional input values</summary>
             <dl className="review-list">{example.fields.map(field => <div key={field.label}>

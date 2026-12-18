@@ -25,9 +25,13 @@ export type Dataset = {
   missing: Record<string, number>; duplicates: number; outliers: Record<string, number>;
   correlations: Record<string, Record<string, number | null>>;
 };
+export type LocalExplanation = {
+  reference_score: number; raw_score: number;
+  contributions: { feature: string; label: string; contribution: number }[];
+};
 export type Result = {
   experimental_class: string; imputed_fields: string[]; outside_observed_range: string[];
-  validation: Validation; receipt?: string;
+  validation: Validation; receipt?: string; local_explanation?: LocalExplanation | null;
 };
 export type Gate = { name: string; wires: number[]; parameters: string[] };
 export type Circuit = {

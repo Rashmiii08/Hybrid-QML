@@ -135,6 +135,7 @@ The Streamlit fallback has its own interface and does not use web accounts.
 
 - `pcos/api.py` serves aggregate data, trusted model metadata, prediction,
   global permutation importance, matched results, and Qiskit gate descriptions.
+  `pcos/local_explanation.py` explains eligible Logistic Regression results.
 - `pcos/auth.py` handles signup, login, session lookup, profile, password
   changes and logout. `pcos/auth_store.py` defines the SQLAlchemy schema.
   `web/src/auth.ts` and `web/src/account.tsx` connect the React account screens.
@@ -159,6 +160,44 @@ Use the Streamlit fallback with
 The analysis is retrospective and exploratory. The interface does not present
 calibrated probabilities, individual causal explanations, or physical quantum
 execution. Local simulation timings do not establish hardware acceleration.
+
+## Individual Logistic Regression explanations
+
+Run a fictional assessment with a saved Logistic Regression model and open
+**Why this prediction?** on the results page. The chart ranks the largest
+signed contributions by magnitude. **Model-wide influential features** still
+shows the separate permutation-importance summary from the benchmark.
+
+The reference is the saved pipeline's fitted imputation values. To construct
+it, pass a blank row through the fitted feature selector, imputation, scaling
+and encoding. This uses the training median for each numerical input and the
+training mode for each categorical input. The reference is a mathematical
+comparison point made from per-field statistics, with no patient represented.
+
+Let `z` and `z0` be the transformed fictional input and reference. The
+contribution of transformed column (j) is `coef[j] * (z[j] - z0[j])`. The
+backend sums every one-hot column for a categorical field into a single
+contribution. The reference score includes the intercept. Adding all the
+contributions to that score recovers the model's raw `decision_function` score
+up to floating-point precision. A positive contribution raises the raw score
+for the historical positive class, and a negative contribution lowers it.
+An omitted input uses the fitted imputation value and contributes zero.
+
+The contributions measure log-odds before calibration. Correlated inputs,
+feature selection, and the chosen reference affect the explanation.
+Contributions describe the saved model and cannot establish medical causes
+or diagnose PMOS. Unsupported model and preprocessing types show that
+individual contributions are unavailable.
+
+The React app requests `"explain": true` in the existing prediction and
+reliability POST bodies. Successful classified results may include
+`local_explanation` with the reference score, raw score and all contributions.
+For the reliability demo, the explanation is for the underlying fitted
+Logistic Regression. The saved calibration, threshold and uncertainty margin
+still determine the outcome. Abstention shows the policy reason without a
+class explanation. Saved assessment snapshots retain their original schema
+and reopen without rerunning the model. Explanations are computed for live
+results using the existing model bundles and require no training.
 
 ## Reliability assessment add-on
 

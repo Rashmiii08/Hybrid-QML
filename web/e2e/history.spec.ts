@@ -61,6 +61,7 @@ test('saves a real clinical result with warnings, then reopens it in a later ses
   const outcome = page.getByRole('heading', { name: /PCOS-(positive|negative) class/ });
   await expect(outcome).toBeVisible();
   const classification = await outcome.innerText();
+  await expect(page.getByRole('list', { name: 'Largest feature contributions in log-odds' })).toBeVisible();
   await expect(page.locator('[data-issue="resting_pulse"]')).toBeVisible();
   expect((await (await page.request.get(store)).json()).entries).toHaveLength(0);
 
@@ -94,6 +95,7 @@ test('saves a real clinical result with warnings, then reopens it in a later ses
   await page.goto('/' + deepLink);
   await expect(page.getByRole('heading', { name: classification, exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Historical model-level evaluation' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Why this prediction?' })).toHaveCount(0);
   await page.reload();
   await expect(page.locator('[data-issue="resting_pulse"]')).toBeVisible();
   await expect(page.getByText('45', { exact: true })).toBeVisible();

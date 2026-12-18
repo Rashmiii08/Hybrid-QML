@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import type { Model } from '../src/api';
+import type { Model, Result } from '../src/api';
 
 test('renders the saved findings and supports mobile navigation', async ({ page }) => {
   for (const width of [390, 768, 1024, 1440]) {
@@ -33,9 +33,35 @@ test('runs both real saved model types with fictional inputs', async ({ page, re
     await page.getByRole('button', { name: 'Try a fictional example' }).click();
     await expect(page.getByRole('heading', { name: 'Review inputs' })).toBeVisible();
     await page.getByRole('button', { name: 'Next' }).click();
+    const prediction = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/predict'));
     await page.getByRole('button', { name: 'Run analysis' }).click();
-    await expect(page.getByRole('heading', { name: /PCOS-(positive|negative) class/ })).toBeVisible();
+    const response = await prediction;
+    expect(response.ok()).toBe(true);
+    const output: Result = await response.json();
+    await expect(page.getByRole('heading', { name: output.experimental_class, exact: true })).toBeVisible();
     await expect(page.getByText(/cannot confirm or rule out PMOS/)).toBeVisible();
+    const why = page.getByRole('region', { name: 'Why this prediction?' });
+    const chart = why.getByRole('list', { name: 'Largest feature contributions in log-odds' });
+    if (name === 'Logistic Regression') {
+      expect(output.local_explanation).toBeTruthy();
+      const largest = output.local_explanation!.contributions.slice(0, 6);
+      await expect(chart.getByRole('listitem')).toHaveCount(largest.length);
+      for (const [index, item] of largest.entries()) {
+        const row = chart.getByRole('listitem').nth(index);
+        await expect(row).toContainText(item.label);
+        await expect(row).toContainText(item.contribution < 0 ? 'Lowers the score' :
+          item.contribution > 0 ? 'Raises the score' : 'No score change');
+      }
+      await expect(why.getByText(/raw model-score units before calibration/)).toBeVisible();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(chart).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    } else {
+      expect(output.local_explanation).toBeNull();
+      await expect(why.getByText('Individual feature contributions are unavailable for this saved model.')).toBeVisible();
+      await expect(chart).toHaveCount(0);
+    }
+    await expect(page.getByRole('heading', { name: 'Model-wide influential features' })).toBeVisible();
     await page.getByRole('link', { name: 'Return to assessment' }).click();
   }
 });

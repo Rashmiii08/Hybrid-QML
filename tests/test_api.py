@@ -68,13 +68,48 @@ def test_predictions_use_saved_models_without_training(client, monkeypatch):
         prefix = f"/api/models/{name}.joblib"
         fields = api.get(prefix + "/features").json()
         assert fields[0]["label"] == "Age (years)"
-        valid = {"inputs": {"Age (yrs)": None, "hair growth(Y/N)": 1}}
+        valid = {"inputs": {"Age (yrs)": None, "hair growth(Y/N)": 1}, "explain": True}
         response = api.post(prefix + "/predict", json=valid)
         assert response.status_code == 200
         assert response.json()["imputed_fields"] == ["Age (yrs)"]
         assert response.json()["experimental_class"] in {"PCOS-positive class", "PCOS-negative class"}
+        explanation = response.json()["local_explanation"]
+        if name == "logistic":
+            assert next(row["contribution"] for row in explanation["contributions"]
+                        if row["feature"] == "Age (yrs)") == 0
+        else:
+            assert explanation is None
     circuit = api.get("/api/models/qsvc.joblib/circuit").json()
     assert circuit["qubits"] == 2 and {"h", "p", "cx"} <= {gate["name"] for gate in circuit["gates"]}
+
+
+def test_local_explanation_matches_fitted_score_and_groups_one_hot_columns(client):
+    api, root = client
+    prefix = "/api/models/logistic.joblib"
+    fitted = joblib.load(root / "logistic.joblib")["pipeline"]
+    inputs = {"Age (yrs)": 26., "hair growth(Y/N)": 1.}
+    baseline = pd.DataFrame([[None, None]], columns=list(inputs), dtype=float)
+    reference_score = fitted.decision_function(baseline)[0]
+    global_importance = api.get(prefix + "/explainability").json()
+
+    original = api.post(prefix + "/predict", json={"inputs": inputs}).json()
+    response = api.post(prefix + "/predict", json={"inputs": inputs, "explain": True})
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    output = response.json()
+    explanation = output.pop("local_explanation")
+    assert output == original
+    assert explanation["reference_score"] == pytest.approx(reference_score)
+    assert explanation["raw_score"] == pytest.approx(fitted.decision_function(pd.DataFrame([inputs]))[0])
+
+    actual = {item["feature"]: item["contribution"] for item in explanation["contributions"]}
+    expected = {}
+    for feature, value in inputs.items():
+        changed = baseline.assign(**{feature: value})
+        expected[feature] = fitted.decision_function(changed)[0] - reference_score
+    assert actual == pytest.approx(expected)
+    assert list(actual) == sorted(expected, key=lambda name: (-abs(expected[name]), name))
+    assert reference_score + sum(actual.values()) == pytest.approx(explanation["raw_score"])
+    assert api.get(prefix + "/explainability").json() == global_importance
 
 
 @pytest.mark.parametrize("payload", [
@@ -87,7 +122,9 @@ def test_predictions_use_saved_models_without_training(client, monkeypatch):
 ])
 def test_invalid_inputs_are_rejected(client, payload):
     api, _ = client
-    assert api.post("/api/models/logistic.joblib/predict", json=payload).status_code == 422
+    response = api.post("/api/models/logistic.joblib/predict", json={**payload, "explain": True})
+    assert response.status_code == 422
+    assert "local_explanation" not in response.json()
 
 
 def test_missing_model_and_corrupt_report(client):

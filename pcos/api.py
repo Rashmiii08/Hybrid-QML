@@ -18,6 +18,7 @@ from pcos.history import (
     BenchmarkSnapshot, ReliabilitySnapshot, SavedInput, authorize_run, issue_receipt, router as history_router,
 )
 from pcos.input_fields import BLOOD_GROUPS, GUIDANCE, LABELS, UNITS
+from pcos.local_explanation import LocalExplanation, explain_logistic
 from pcos.predict import InputRejected, load_model, load_report, predict_checked
 from pcos.runtime import RELIABILITY_BUNDLE, RUNS, cache_limit, run_directory
 from pcos.validation import (
@@ -67,11 +68,16 @@ class PredictionInput(BaseModel):
     inputs: dict[str, Annotated[FiniteFloat, Field(strict=True)] | None] = Field(max_length=50)
 
 
+class AssessmentRunInput(PredictionInput):
+    explain: bool = Field(default=False, strict=True)
+
+
 class PredictionOutput(BaseModel):
     experimental_class: Literal["PCOS-positive class", "PCOS-negative class"]
     imputed_fields: list[str]
     outside_observed_range: list[str]
     validation: Validation
+    local_explanation: LocalExplanation | None = None
 
 
 class SavablePrediction(PredictionOutput):
@@ -279,7 +285,7 @@ def validate_assessment(model_id: str, request: PredictionInput, response: Respo
     return validate_inputs(bundle(model_id), request.inputs)
 
 
-def checked_prediction(saved, inputs) -> PredictionOutput:
+def checked_prediction(saved, inputs, *, explain: bool = False) -> PredictionOutput:
     try:
         with prediction_lock:
             label, validation = predict_checked(saved, inputs)
@@ -287,22 +293,25 @@ def checked_prediction(saved, inputs) -> PredictionOutput:
         raise
     except Exception as exc:
         raise HTTPException(503, "Prediction could not complete with this saved model.") from exc
-    return PredictionOutput(
+    output = PredictionOutput(
         experimental_class="PCOS-positive class" if label else "PCOS-negative class",
         imputed_fields=[key for key, value in inputs.items() if value is None],
         outside_observed_range=[],  # Out-of-support inputs now return 422 before inference.
         validation=validation,
     )
+    if explain:
+        output.local_explanation = explain_logistic(saved, inputs)
+    return output
 
 
 @app.post("/api/models/{model_id}/predict", response_model=PredictionOutput,
-          responses={422: {"model": ValidationFailure}})
-def prediction(model_id: str, request: PredictionInput, response: Response):
+          response_model_exclude_unset=True, responses={422: {"model": ValidationFailure}})
+def prediction(model_id: str, request: AssessmentRunInput, response: Response):
     model_row(model_id)
     saved = bundle(model_id)
     response.headers["Cache-Control"] = "no-store"
     try:
-        return checked_prediction(saved, request.inputs)
+        return checked_prediction(saved, request.inputs, explain=request.explain)
     except InputRejected as exc:
         return rejected(exc.validation)
 
@@ -318,8 +327,9 @@ def recorded_sha256(path: Path, stamp: tuple[int, int, int]) -> str:
         return file_digest(source, "sha256").hexdigest()
 
 
-@history_router.post("/run/benchmark/{model_id}", response_model=SavablePrediction)
-def run_benchmark_for_history(model_id: str, data: PredictionInput, request: Request):
+@history_router.post("/run/benchmark/{model_id}", response_model=SavablePrediction,
+                     response_model_exclude_unset=True)
+def run_benchmark_for_history(model_id: str, data: AssessmentRunInput, request: Request):
     owner_id, token = authorize_run(request)
     paths = (model_path(model_id), directory("benchmark") / "report.json")
     try:
@@ -329,7 +339,7 @@ def run_benchmark_for_history(model_id: str, data: PredictionInput, request: Req
     row = model_row(model_id)
     saved = bundle(model_id)
     try:
-        output = checked_prediction(saved, data.inputs)
+        output = checked_prediction(saved, data.inputs, explain=data.explain)
     except InputRejected as exc:
         return rejected(exc.validation)
     artifact_sha, report_sha = (recorded_sha256(path, stamp) for path, stamp in zip(paths, stamps))
@@ -342,7 +352,7 @@ def run_benchmark_for_history(model_id: str, data: PredictionInput, request: Req
         validation=output.validation, cohort=row["cohort"], train_count=row["train_count"],
         test_count=row["test_count"], qubits=(row["quantum"] or {}).get("qubits"), metrics=metrics_of(row),
     )
-    return SavablePrediction(**output.model_dump(), receipt=issue_receipt(owner_id, token, snapshot))
+    return SavablePrediction(**output.model_dump(exclude_unset=True), receipt=issue_receipt(owner_id, token, snapshot))
 
 
 @app.get("/api/models/{model_id}/explainability")
@@ -500,14 +510,25 @@ def verified_reliability():
 class FictionalAssessment(BaseModel):
     model_config = ConfigDict(extra="forbid")
     example_id: Literal["classification", "abstention"]
+    explain: bool = Field(default=False, strict=True)
 
 
 class ReliabilityDecision(BaseModel):
     state: Literal["positive", "negative", "abstained"]
+    local_explanation: LocalExplanation | None = None
 
 
 class SavableReliabilityDecision(ReliabilityDecision):
     receipt: str
+
+
+def reliability_decision(saved, inputs, *, explain: bool) -> ReliabilityDecision:
+    from pcos.reliability_bundle import estimate
+
+    output = ReliabilityDecision(state=estimate(saved, inputs))
+    if explain and output.state != "abstained":
+        output.local_explanation = explain_logistic(saved, inputs)
+    return output
 
 
 @app.get("/api/reliability/examples")
@@ -529,19 +550,15 @@ def reliability_examples():
     }
 
 
-@app.post("/api/reliability/assess", response_model=ReliabilityDecision)
+@app.post("/api/reliability/assess", response_model=ReliabilityDecision, response_model_exclude_unset=True)
 def assess_reliability(request: FictionalAssessment):
-    from pcos.reliability_bundle import estimate
-
     manifest, bundle = verified_reliability()
     inputs = next(example["inputs"] for example in manifest["examples"] if example["id"] == request.example_id)
-    return ReliabilityDecision(state=estimate(bundle, inputs))
+    return reliability_decision(bundle, inputs, explain=request.explain)
 
 
-@history_router.post("/run/reliability", response_model=SavableReliabilityDecision)
+@history_router.post("/run/reliability", response_model=SavableReliabilityDecision, response_model_exclude_unset=True)
 def run_reliability_for_history(data: FictionalAssessment, request: Request):
-    from pcos.reliability_bundle import estimate
-
     owner_id, token = authorize_run(request)
     manifest, saved = verified_reliability()
     inputs = next(example["inputs"] for example in manifest["examples"] if example["id"] == data.example_id)
@@ -551,7 +568,7 @@ def run_reliability_for_history(data: FictionalAssessment, request: Request):
         for name in names
     ) or all(inputs.get(name) is None for name in names):
         raise HTTPException(503, "The fixed example does not match the verified reliability inputs.")
-    state = estimate(saved, inputs)
+    output = reliability_decision(saved, inputs, explain=data.explain)
     missing = [name for name in names if inputs.get(name) is None]
     warnings = [issue(
         "missing", "imputation", missing,
@@ -560,12 +577,13 @@ def run_reliability_for_history(data: FictionalAssessment, request: Request):
     snapshot = ReliabilitySnapshot(
         evaluated_at=int(time.time()), model_id="model.joblib", model_name=manifest["model"], scenario="symptoms",
         artifact_sha256=manifest["bundle_sha256"], report_sha256=manifest["report_sha256"],
-        classification=state, inputs=snapshot_inputs(names, inputs),
+        classification=output.state, inputs=snapshot_inputs(names, inputs),
         validation=Validation(version=manifest["schema"], can_predict=True, issues=warnings),
         example_id=data.example_id, fold=manifest["fold"], target_coverage=manifest["target_coverage"],
         policy_version=manifest["schema"],
     )
-    return SavableReliabilityDecision(state=state, receipt=issue_receipt(owner_id, token, snapshot))
+    return SavableReliabilityDecision(**output.model_dump(exclude_unset=True),
+                                     receipt=issue_receipt(owner_id, token, snapshot))
 
 
 app.include_router(history_router)

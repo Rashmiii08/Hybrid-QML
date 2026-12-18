@@ -19,9 +19,13 @@ test('classifies and abstains using the verified saved policy on mobile', async 
   const run = page.getByRole('button', { name: 'Run reliability assessment' });
   await run.click();
   await expect(page.getByRole('heading', { name: 'Experimental PCOS-negative class' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Largest feature contributions in log-odds' })).toBeVisible();
+  await expect(page.getByText(/reliability policy uses a calibrated probability/)).toBeVisible();
   await page.getByLabel('Example', { exact: true }).selectOption('abstention');
   await run.click();
   await expect(page.getByRole('heading', { name: 'Abstained · no class assigned' })).toBeVisible();
+  await expect(page.getByText(/calibrated score fell within the saved uncertainty margin/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Why this prediction?' })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.getByRole('link', { name: 'Original assessment', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'PMOS assessment', exact: true })).toBeVisible();

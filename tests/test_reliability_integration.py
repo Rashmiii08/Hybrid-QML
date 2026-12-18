@@ -77,3 +77,20 @@ def test_tamper_blocks_decisions_without_disabling_research(saved):
         assert client.post("/api/reliability/assess", json={"example_id": "classification"}).status_code == 503
         (demo / "model.joblib").unlink()
         assert client.get("/api/reliability/examples").status_code == 503
+
+
+def test_explanation_uses_raw_logistic_score_and_respects_abstention(saved):
+    study, demo = saved
+    manifest, fit = load_verified(demo, study)
+    inputs = manifest["examples"][0]["inputs"]
+    raw = score_model(fit["pipeline"], pd.DataFrame([inputs]))[0]
+    with TestClient(app) as client:
+        classified = client.post("/api/reliability/assess", json={"example_id": "classification", "explain": True})
+        assert classified.status_code == 200 and classified.json()["state"] == "positive"
+        explanation = classified.json()["local_explanation"]
+        assert explanation["raw_score"] == pytest.approx(raw)
+        assert explanation["reference_score"] + sum(
+            item["contribution"] for item in explanation["contributions"]
+        ) == pytest.approx(raw)
+        abstained = client.post("/api/reliability/assess", json={"example_id": "abstention", "explain": True})
+        assert abstained.status_code == 200 and abstained.json() == {"state": "abstained"}

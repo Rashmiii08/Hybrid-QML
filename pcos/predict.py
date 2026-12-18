@@ -23,17 +23,22 @@ class InputRejected(ValueError):
         super().__init__(next(item.message for item in validation.issues if item.blocking))
 
 
+def input_frame(features, inputs):
+    """Prepare one ordered row, with omissions represented for the fitted imputers."""
+    import numpy as np
+    import pandas as pd
+
+    row = [np.nan if inputs.get(name) is None else float(inputs[name]) for name in features]
+    return pd.DataFrame([row], columns=features)
+
+
 def predict_checked(bundle, inputs):
     """Apply the same gate for all callers and return the exact checks used."""
     validation = validate_inputs(bundle, inputs)
     if not validation.can_predict:
         raise InputRejected(validation)
-    import numpy as np
-    import pandas as pd
 
-    features = bundle["features"]
-    row = [np.nan if inputs[name] is None else float(inputs[name]) for name in features]
-    label = bundle["pipeline"].predict(pd.DataFrame([row], columns=features))[0]
+    label = bundle["pipeline"].predict(input_frame(bundle["features"], inputs))[0]
     return int(label), validation
 
 

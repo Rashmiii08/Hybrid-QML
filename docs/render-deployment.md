@@ -85,7 +85,10 @@ fetches and verifies the archive on each process start. [Render free tier](https
    leave the public origin unset. [Render environment variables](https://render.com/docs/environment-variables)
 5. Once the service is intentionally deployed, verify `/healthz`,
    `/api/health`, a fictional classical and QSVC assessment, both
-   reliability examples, and the research and circuit pages.
+   reliability examples, and the research and circuit pages. Check
+   **Why this prediction?** on a Logistic Regression result. The explanation
+   uses the existing trusted bundle and requires no additional dependencies,
+   environment variables, or changes to the private archive.
 
 ## Memory and reproducibility
 

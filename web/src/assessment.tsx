@@ -4,6 +4,7 @@ import { type Feature, type Importance, type InputIssue, type Model, type Result
 import { Loading, Metric, ModelSelect, Notice, Title } from './ui';
 import { InputGrid, InputChecks, type Values } from './validation';
 import { historyRequest } from './history-api';
+import { PredictionExplanation } from './prediction-explanation';
 import { SaveDemoAssessment } from './save-assessment';
 import './assessment.css';
 
@@ -17,7 +18,8 @@ function display(field: Feature, value: number | null | undefined) {
 
 function postInputs<T>(id: string, action: 'validate' | 'predict', inputs: Values, signal: AbortSignal) {
   return request<T>('models/' + encodeURIComponent(id) + '/' + action, {
-    method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ inputs }),
+    method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(action === 'predict' ? { inputs, explain: true } : { inputs }),
   });
 }
 
@@ -144,7 +146,7 @@ export function Assessment({ models, draft, csrfToken, onResult }: {
       }
       if (step < 3) return goToStep(step + 1);
       const output = csrfToken
-        ? await historyRequest<Result>('/run/benchmark/' + encodeURIComponent(id), 'POST', csrfToken, { inputs }, controller.signal)
+        ? await historyRequest<Result>('/run/benchmark/' + encodeURIComponent(id), 'POST', csrfToken, { inputs, explain: true }, controller.signal)
         : await postInputs<Result>(id, 'predict', inputs, controller.signal);
       if (!controller.signal.aborted) onResult({ model, fields: fields.data, values: inputs, output });
     } catch (err) {
@@ -229,6 +231,7 @@ export function AssessmentResult({ result, csrfToken, guestOnly }: {
       <button className="button secondary" onClick={() => document.getElementById('fictional-review')?.focus()}>Review fictional inputs</button>
       <a className="button secondary" href="#assessment">Try another example</a>
     </div>
+    <PredictionExplanation explanation={result.output.local_explanation} />
     <h2>Model-level evaluation</h2>
     <div className="metrics-grid">{(['balanced_accuracy', 'sensitivity', 'specificity', 'f1'] as const).map(key =>
       <Metric key={key} label={metrics[key]} value={key === 'f1' ? result.model.metrics[key].toFixed(3) : pct(result.model.metrics[key])} />)}</div>
